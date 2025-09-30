@@ -146,20 +146,11 @@ class TopLevelNode(ORNode):
         super().__init__(TopLevelNode.TLE_UID, trim_label(label))
         self.color = 'red'
 
-
-class InsertContext:
-
-    def __init__(self):
-        self.insertedNodes = set()
-
-    def hasInserted(self):
-        return len(self.insertedNodes) > 0
-
 class FaultTree:
 
     def __init__(self, name: str):
         self.name = name
-        self.root = TopLevelNode(name)
+        self.root = TopLevelNode(f"{name}-TLE")
         # self.disjunctTrees = set()
 
     def __str__(self):
@@ -167,55 +158,6 @@ class FaultTree:
 
     def find(self, id: str) -> Node:
         return self.root.find(id)
-
-    def insert_aux(self, subTreeRoot: Node, node: Node, insertContext: InsertContext) -> None:
-
-        for child in node.children:
-            self.insert_aux(node, child, insertContext)
-
-        foundNode = self.find(node.getUID())
-
-        if foundNode is not None:
-
-            # one of the two should have no children..
-            childless = node if len(node.children) == 0 else foundNode
-            other = foundNode if childless is node else foundNode
-
-            if len(childless.children) != 0:
-                raise Exception("Cannot merge such complex structures...")
-
-            # merge sub-tree at the found node
-            for parent in childless.parents:
-                parent.children.remove(childless)
-                parent.addChild(other) # todo: or subtreeRoot?
-            childless.parents = set()
-
-            insertContext.insertedNodes.add(node)
-
-            # for foundChild in foundNode.children:
-            #     node.children.add(foundChild)
-            # for parent in childless.parents:
-            #     parent.addChild(other)
-
-
-    def insert(self, node: Node) -> None:
-
-        insertContext = InsertContext()
-
-        for child in node.children:
-            self.insert_aux(node, child, insertContext)
-
-        foundNode = self.find(node.getUID())
-
-        if foundNode is not None:
-
-            for parent in foundNode.parents:
-                parent.children.remove(foundNode)
-                parent.addChild(node)
-            foundNode.parents = set()
-
-        elif not insertContext.hasInserted():
-            raise Exception("Cannot insert: trees disjunct!")
 
     def render(self, path: str) -> None:
 

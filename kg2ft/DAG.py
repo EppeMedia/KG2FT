@@ -58,10 +58,10 @@ class DAG:
 
         # check for cycles
         if node in path:
-            print(f'Cycle detected at {node}! Breaking...')
+            # print(f'Cycle detected at {node}! Breaking...')
             be_uid = f'{parent.getUID()}-{node.uri}-cycle'
             # be_label = f'{parent.get_pretty_name()}-{node.uri}\nCycle'
-            be_label = f'{trim_label(node.uri)}\n(cycle)'
+            be_label = f'{trim_label(node.uri)}-cycle'
             ExternalTreeNode(be_uid, be_label, parent=parent)
             return
 
@@ -73,7 +73,7 @@ class DAG:
             or_gate = ORNode(node.uri, trim_label(node.uri), parent=parent)
 
             be_uid = f'{node.uri}-internal'
-            be_label = f'{trim_label(node.uri)}\nInternal'
+            be_label = f'{trim_label(node.uri)}-Internal'
             BasicEventNode(be_uid, be_label, parent=or_gate)
 
             tails = set(self.edges[node])
@@ -84,7 +84,7 @@ class DAG:
             for tail in tails:
                 if (node, tail) in redundancy_dag.edge_attributes:
                     for resource in redundancy_dag.edge_attributes[(node, tail)]["resources"]:
-                        print(f"redundancy over {resource} for ({node},{tail})!")
+                        # print(f"redundancy over {resource} for ({node},{tail})!")
                         if resource in redundancies:
                             redundancies[resource].add((node, tail))
                         else:
@@ -106,7 +106,7 @@ class DAG:
 
             # generate only BE for internal failure
             be_uid = f'{node.uri}-internal'
-            be_label = f'{trim_label(node.uri)}\nInternal'
+            be_label = f'{trim_label(node.uri)}-Internal'
             BasicEventNode(be_uid, be_label, parent=parent)
 
         # todo: path.remove(node)

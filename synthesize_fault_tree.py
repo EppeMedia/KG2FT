@@ -84,14 +84,20 @@ def to_galileo(ftree: FaultTree) -> str:
     lines = []
 
     def emit_node(node):
-        child_names = " ".join(child.name for child in node.children)
-        lines.append(f"gate {node.name} {node.gate_type} {child_names}")
+
+        if len(node.children) == 0:
+            lines.append(f"{node.get_pretty_name()};")
+            return
+
+        child_names = " ".join(child.get_pretty_name() for child in node.children)
+        lines.append(f"{node.get_pretty_name()} {node.label}  {child_names};")
+
         for child in node.children:
             emit_node(child)
 
     # Emit top-level definition
-    lines.append(f"toplevel {ftree.root.label}")
-    emit_node(ftree.top_event)
+    lines.append(f"toplevel {ftree.root.get_pretty_name()};")
+    emit_node(ftree.root)
 
     return "\n".join(lines)
 
@@ -153,5 +159,16 @@ def synthesize(component_uri: str):
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [])
         ft.render('out/')
 
-        #todo: generate Galileo file
+        # generate Galileo file
+        ft_galileo = to_galileo(ft)
 
+        galileo_path = f"out/{ft.name}.galileo"
+
+        with open(galileo_path, "w") as f:
+            f.write(ft_galileo)
+
+        print(f"Galileo file written to {galileo_path}")
+
+        # todo: find accompanying pbfl file
+
+        # todo: output collated BFL file
