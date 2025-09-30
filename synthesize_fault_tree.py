@@ -86,7 +86,7 @@ def to_galileo(ftree: FaultTree) -> str:
     def emit_node(node):
 
         if len(node.children) == 0:
-            lines.append(f"{node.get_pretty_name()};")
+            # lines.append(f"{node.get_pretty_name()};")
             return
 
         child_names = " ".join(child.get_pretty_name() for child in node.children)

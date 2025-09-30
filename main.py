@@ -4,10 +4,8 @@ import synthesize_fault_tree
 
 def run():
 
-    print(" ".join(sys.argv[0:]))
-
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [path_to_aird] [pbfl_file_paths]. Please specify a file path to the Capella model and the PBFL files you wish to generate an FTA for. Exiting.")
+        print(f"Usage: {sys.argv[0]} [aird_path] [pbfl_file_paths...]. Please specify a file path to the Capella model and the PBFL files you wish to generate an FTA for. Exiting.")
         exit()
 
     model_path = sys.argv[1]

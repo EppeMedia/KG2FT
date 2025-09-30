@@ -45,6 +45,36 @@ SELECT ?source1 ?source2 ?seq ?sink ?resource ?system1 ?system2
 
 WHERE {{
 
+  ?source1 :outputsTo ?sink .
+  ?source2 :outputsTo ?sink .
+
+  ?source1 :has ?function1 .
+  ?function1 rdf:type :Production .
+  ?function1 :produces ?resource.
+
+  ?source2 :has ?function2 .
+  ?function2 rdf:type :Production .
+  ?function2 :produces ?resource.
+
+  ?sink :has ?function3 .
+  ?function3 rdf:type :Consumption .
+  ?function3 :consumes ?resource .
+
+  ?source1 :partOf ?system1 .
+  ?source2 :partOf ?system2 .
+
+  FILTER (?source1 != ?source2)
+}}
+"""
+
+TEMP = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <http://{ONTOLOGY_PREFIX}>
+
+SELECT ?source1 ?source2 ?seq ?sink ?resource ?system1 ?system2
+
+WHERE {{
+
   ?source1 rdf:type :Component .
   ?source2 rdf:type :Component .
   ?sink rdf:type :Component.

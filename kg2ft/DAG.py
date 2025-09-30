@@ -97,7 +97,7 @@ class DAG:
 
             for resource in redundancies:
                 # construct an AND gate for the resource redundancy relations
-                and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", trim_label(resource), parent=or_gate)
+                and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", f"{trim_label(or_gate.get_pretty_name())}-{trim_label(resource)}", parent=or_gate)
 
                 for (head, tail) in redundancies[resource]:
                     self.buildFT(and_gate, tail, redundancy_dag, path)
@@ -111,7 +111,7 @@ class DAG:
 
         # todo: path.remove(node)
 
-    def render(self, path: str):
+    def render(self, path: str, view=False):
 
         graph = graphviz.Digraph(comment=f'{self.name} [DAG]', strict=True)
 
@@ -128,4 +128,4 @@ class DAG:
 
                 graph.edge(head.uri, tail.uri, **edge_attributes)
 
-        graph.render(f"{path}/{self.name}.dot", view=True)
+        graph.render(f"{path}/{self.name}.dot", view=view)
