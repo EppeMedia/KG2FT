@@ -1,0 +1,2 @@
+Please install ./capella2ft.sh as "capella2ft" somewhere on your path.
+(I.e.: ```ln -s $(pwd)/capella2ft.sh  /usr/local/bin/capella2ft```)

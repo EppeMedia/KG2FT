@@ -1,0 +1,131 @@
+import graphviz
+from kg2ft.Utils import flat_map, trim_label
+from kg2ft.FaultTree import ORNode, ANDNode, Node as FTNode, BasicEventNode, ExternalTreeNode
+
+class Node:
+
+    def __init__(self, uri: str, node_attributes: dict = None):
+        self.uri = uri
+        self.node_attributes = node_attributes
+
+    def __eq__(self, other: 'Node') -> bool:
+        return self.uri == other.uri
+
+    def __hash__(self) -> int:
+        return hash(self.uri)
+
+    def __str__(self) -> str:
+        return self.uri
+
+class DAG:
+
+    def __init__(self, name: str = 'DAG'):
+        self.name = name
+        self.edges = dict()
+        self.edge_attributes = dict() # Key is tuple (head, tail), value is dict of edge attributes. Arbitrary superset of Graphviz edge attributes. I.e. { (n1, n2) -> { "label" -> "my_edge_label", "my_attr" -> "red" } }
+
+    def add_edge(self, from_node: Node, to_node: Node, edge_attributes: dict = None):
+
+        if from_node in self.edges:
+            self.edges[from_node].add(to_node)
+        else:
+            self.edges[from_node] = { to_node }
+
+        if edge_attributes is not None:
+            self.edge_attributes[(from_node, to_node)] = edge_attributes
+
+    # Returns the set of nodes that do not have any incoming edges
+    def findTops(self) -> { Node }:
+
+        heads = set(self.edges.keys())
+        tails = flat_map(lambda tails: set(tails), self.edges.values())
+
+        return set(heads.difference(tails))
+
+    def findNode(self, uri: str) -> [Node]:
+
+        for head in self.edges:
+            if head.uri == uri:
+                return head
+            for tail in self.edges[head]:
+                if tail.uri == uri:
+                    return tail
+
+        return None
+
+    # recursively build the FT
+    def buildFT(self, parent: FTNode, node: Node, redundancy_dag: "DAG", path: [Node]):
+
+        # check for cycles
+        if node in path:
+            print(f'Cycle detected at {node}! Breaking...')
+            be_uid = f'{parent.getUID()}-{node.uri}-cycle'
+            # be_label = f'{parent.get_pretty_name()}-{node.uri}\nCycle'
+            be_label = f'{trim_label(node.uri)}\n(cycle)'
+            ExternalTreeNode(be_uid, be_label, parent=parent)
+            return
+
+        path.append(node)
+
+        if node in self.edges:
+
+            # generate OR gate
+            or_gate = ORNode(node.uri, trim_label(node.uri), parent=parent)
+
+            be_uid = f'{node.uri}-internal'
+            be_label = f'{trim_label(node.uri)}\nInternal'
+            BasicEventNode(be_uid, be_label, parent=or_gate)
+
+            tails = set(self.edges[node])
+
+            # check for redundancy
+            redundancies = dict()
+
+            for tail in tails:
+                if (node, tail) in redundancy_dag.edge_attributes:
+                    for resource in redundancy_dag.edge_attributes[(node, tail)]["resources"]:
+                        print(f"redundancy over {resource} for ({node},{tail})!")
+                        if resource in redundancies:
+                            redundancies[resource].add((node, tail))
+                        else:
+                            redundancies[resource] = {(node, tail)}
+
+            if len(redundancies) == 0:
+                # no redundancy relations for this node
+                for tail in tails:
+                    self.buildFT(or_gate, tail, redundancy_dag, path)
+
+            for resource in redundancies:
+                # construct an AND gate for the resource redundancy relations
+                and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", trim_label(resource), parent=or_gate)
+
+                for (head, tail) in redundancies[resource]:
+                    self.buildFT(and_gate, tail, redundancy_dag, path)
+
+        else:
+
+            # generate only BE for internal failure
+            be_uid = f'{node.uri}-internal'
+            be_label = f'{trim_label(node.uri)}\nInternal'
+            BasicEventNode(be_uid, be_label, parent=parent)
+
+        # todo: path.remove(node)
+
+    def render(self, path: str):
+
+        graph = graphviz.Digraph(comment=f'{self.name} [DAG]', strict=True)
+
+        for head in self.edges:
+            graph.node(head.uri, style='filled', **(head.node_attributes or {}))
+
+            for tail in self.edges[head]:
+
+                graph.node(tail.uri, style='filled', **(tail.node_attributes or {}))
+
+                edge_attributes = dict(self.edge_attributes[(head, tail)]) if (head, tail) in self.edge_attributes else {}
+                for key in edge_attributes:
+                    edge_attributes[key] = str(edge_attributes[key]) # workaround for Graphviz expecting only string-like kwargs
+
+                graph.edge(head.uri, tail.uri, **edge_attributes)
+
+        graph.render(f"{path}/{self.name}.dot", view=True)
