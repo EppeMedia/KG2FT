@@ -19,7 +19,6 @@ WHERE {{
 
   ?component1 rdf:type :Component .
   ?component2 rdf:type :Component .
-  # ?system rdf:type :Component .
 
   {{?component1 :outputsTo ?component2 .}} UNION {{ ?component2 :inputFrom ?component1 . }}
 
@@ -30,12 +29,6 @@ WHERE {{
   ?component2 :has ?function2 .
   ?function2 rdf:type :Consumption .
   ?function2 :consumes ?resource .
-
-  # ?component1 :partOf ?system .
-  # ?component2 :partOf ?system .
-
-  # FILTER (?system = :LubricationSystem) # TODO: remove this!
-  # FILTER (?component2 = :Seat-TV-Audio-Video-Player) # TODO: remove this!
 }}
 """
 # todo: remove lubrication system filter!

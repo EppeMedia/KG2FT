@@ -94,11 +94,13 @@ class DAG:
                         redundancies[resource].add((node, tail))
                     else:
                         redundancies[resource] = {(node, tail)}
-
-        if len(redundancies) == 0:
-            # no redundancy relations for this node
-            for tail in tails:
+            else:
                 self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
+
+        # if len(redundancies) == 0:
+        #     # no redundancy relations for this node
+        #     for tail in tails:
+        #         self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
 
         for resource in redundancies:
             # construct an AND gate for the resource redundancy relations
