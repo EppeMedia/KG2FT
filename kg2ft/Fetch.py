@@ -14,6 +14,9 @@ PREFIX : <http://{ONTOLOGY_PREFIX}>
 SELECT ?component1 ?component2 ?system ?resource
 
 WHERE {{
+
+  %1
+
   ?component1 rdf:type :Component .
   ?component2 rdf:type :Component .
   # ?system rdf:type :Component .
@@ -41,9 +44,11 @@ REDUNDANCY_QUERY = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <http://{ONTOLOGY_PREFIX}>
 
-SELECT ?source1 ?source2 ?seq ?sink ?resource ?system1 ?system2
+SELECT ?source1 ?source2 ?sink ?resource
 
 WHERE {{
+
+  %1
 
   ?source1 :outputsTo ?sink .
   ?source2 :outputsTo ?sink .
@@ -60,69 +65,35 @@ WHERE {{
   ?function3 rdf:type :Consumption .
   ?function3 :consumes ?resource .
 
-  ?source1 :partOf ?system1 .
-  ?source2 :partOf ?system2 .
-
   FILTER (?source1 != ?source2)
 }}
 """
 
-TEMP = f"""
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX : <http://{ONTOLOGY_PREFIX}>
+def fetch_fdep_chains(endpoint: str, source: str = None) -> pd.DataFrame:
 
-SELECT ?source1 ?source2 ?seq ?sink ?resource ?system1 ?system2
-
-WHERE {{
-
-  ?source1 rdf:type :Component .
-  ?source2 rdf:type :Component .
-  ?sink rdf:type :Component.
-  ?system1 rdf:type :Component .
-  ?system2 rdf:type :Component .
-
-  ?source1 ?seq ?sink .
-  ?source2 ?seq ?sink .
-
-  ?source1 :has ?function1 .
-  ?function1 rdf:type :Production .
-  ?function1 :produces ?resource.
-
-  ?source2 :has ?function2 .
-  ?function2 rdf:type :Production .
-  ?function2 :produces ?resource.
-
-  ?sink :has ?function3 .
-  ?function3 rdf:type :Consumption .
-  ?function3 :consumes ?resource .
-
-  ?source1 :partOf ?system1 .
-  ?source2 :partOf ?system2 .
-
-  FILTER (?seq IN (:inputFrom, :outputsTo)).
-  FILTER (?source1 != ?source2)
-}}
-"""
-
-def fetch_fdep_chains() -> pd.DataFrame:
+    # Select only facts from the specified source
+    query = FDEP_CHAIN_QUERY.replace("%1", '' if source is None else f'?component1 :fromSource "\\"{source}\\"".')
 
     params = {
-        "query": FDEP_CHAIN_QUERY,
+        "query": query,
     }
 
-    res = requests.post(ENDPOINT, params)
+    res = requests.post(endpoint, params)
 
     response_csv = res.text.replace('http://', '')
 
     return pd.read_csv(StringIO(response_csv))
 
-def fetch_redundancies() -> pd.DataFrame:
+def fetch_redundancies(endpoint: str, source: str = None) -> pd.DataFrame:
+
+    # Select only facts from the specified source
+    query = REDUNDANCY_QUERY.replace("%1", '' if source is None else f'?sink :fromSource "\\"{source}\\"".')
 
     params = {
-        "query": REDUNDANCY_QUERY,
+        "query": query,
     }
 
-    res = requests.post(ENDPOINT, params)
+    res = requests.post(endpoint, params)
 
     response_csv = res.text.replace('http://', '')
 

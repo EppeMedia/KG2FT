@@ -1,0 +1,105 @@
+# Populates the KG with the printer use case
+
+PREFIX : <http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+
+insert data {
+    
+    :PSU1 rdf:type :Component.
+    :PSU2 rdf:type :Component.
+    :CableHarness rdf:type :Component.
+    :PaperTray1 rdf:type :Component.
+    :PaperTray2 rdf:type :Component.
+    :PaperTray3 rdf:type :Component.
+    :ConveyorBelt rdf:type :Component.
+    :PrintHead rdf:type :Component.
+    :InkReservoir rdf:type :Component.
+    :DryingDrum rdf:type :Component.
+    :PaperBasket rdf:type :Component.
+
+    :Electricity rdf:type :Resource.
+    :BlankPaper rdf:type :Resource.
+    :WetPrintedPaper rdf:type :Resource.
+    :DryPrintedPaper rdf:type :Resource.
+
+    :DistributeElectricity rdf:type :Consumption.
+    :ProvidePaper1 rdf:type :Consumption.
+    :ProvidePaper2 rdf:type :Consumption.
+    :ProvidePaper3 rdf:type :Consumption.
+    :TransportPaper rdf:type :Consumption.
+    :DepositInk rdf:type :Consumption.
+    :DryPaper rdf:type :Consumption.
+    :StorePaper rdf:type :Consumption.
+
+    :DistributeElectricity :consumes :Electricity.
+    :ProvidePaper1 :consumes :Electricity.
+    :ProvidePaper2 :consumes :Electricity.
+    :ProvidePaper3 :consumes :Electricity.
+    :TransportPaper :consumes :BlankPaper.
+    :TransportPaper :consumes :Electricity.
+    :TransportPaper :consumes :Ink.
+    :DepositInk :consumes :Ink.
+    :DryPaper :consumes :WetPrintedPaper.
+    :StorePaper :consumes :DryPrintedPaper.
+    
+    :SupplyPower1 rdf:type :Production.
+    :SupplyPower2 rdf:type :Production.
+    :DistributeElectricity rdf:type :Production.
+    :ProvidePaper1 rdf:type :Production.
+    :ProvidePaper2 rdf:type :Production.
+    :ProvidePaper3 rdf:type :Production.
+    :TransportPaper rdf:type :Production.
+    :ProvideInk rdf:type :Production.
+    :DepositInk rdf:type :Production.
+    :DryPaper rdf:type :Production.
+    
+    :SupplyPower1 :produces :Electricity.
+    :SupplyPower2 :produces :Electricity.
+    :DistributeElectricity :produces :Electricity.
+    :ProvidePaper1 :produces :BlankPaper.
+    :ProvidePaper2 :produces :BlankPaper.
+    :ProvidePaper3 :produces :BlankPaper.
+    :TransportPaper :produces :WetPrintedPaper.
+    :ProvideInk :produces :Ink.
+    :DepositInk :produces :Ink.
+    :DryPaper :produces :DryPrintedPaper.
+
+    :PSU1 :has :SupplyPower1.
+    :PSU2 :has :SupplyPower2.
+    :CableHarness :has :DistributeElectricity.
+    :PaperTray1 :has :ProvidePaper1.
+    :PaperTray2 :has :ProvidePaper2.
+    :PaperTray3 :has :ProvidePaper3.
+    :ConveyorBelt :has :TransportPaper.
+    :InkReservoir :has :ProvideInk.
+    :PrintHead :has :DepositInk.
+    :DryingDrum :has :DryPaper.
+    :PaperBasket :has :StorePaper.
+
+    :PSU1 :outputsTo :CableHarness.
+    :PSU1 :outputsTo :ConveyorBelt.
+    :PSU1 :outputsTo :PrintHead.
+    :PSU1 :outputsTo :DryingDrum.
+    
+    :PSU2 :outputsTo :CableHarness.
+    :PSU2 :outputsTo :ConveyorBelt.
+    :PSU2 :outputsTo :PrintHead.
+    :PSU2 :outputsTo :DryingDrum.
+
+    :CableHarness :outputsTo :PaperTray1.
+    :CableHarness :outputsTo :PaperTray2.
+    :CableHarness :outputsTo :PaperTray3.
+
+    :PaperTray1 :outputsTo :ConveyorBelt.
+    :PaperTray2 :outputsTo :ConveyorBelt.
+    :PaperTray3 :outputsTo :ConveyorBelt.
+
+    :InkReservoir :outputsTo :PrintHead.
+    :PrintHead :outputsTo :ConveyorBelt.
+
+    :ConveyorBelt :outputsTo :DryingDrum.
+
+    :DryingDrum :outputsTo :PaperBasket.
+}

@@ -54,7 +54,7 @@ class DAG:
         return None
 
     # recursively build the FT
-    def buildFT(self, parent: FTNode, node: Node, redundancy_dag: "DAG", path: [Node]):
+    def buildFT(self, parent: FTNode, node: Node, redundancy_dag: "DAG", path: [Node], edge_attributes: dict = None):
 
         # check for cycles
         if node in path:
@@ -67,49 +67,54 @@ class DAG:
 
         path.append(node)
 
-        if node in self.edges:
+        # if node in self.edges:
 
-            # generate OR gate
-            or_gate = ORNode(node.uri, trim_label(node.uri), parent=parent)
+        # generate OR gate
+        or_gate_label = f"{trim_label(node.uri)} fails to produce {edge_attributes["label"]}" if edge_attributes is not None else f"{trim_label(node.uri)} fails"
+        or_gate = ORNode(node.uri, or_gate_label, parent=parent)
 
-            be_uid = f'{node.uri}-internal'
-            be_label = f'{trim_label(node.uri)}-Internal'
-            BasicEventNode(be_uid, be_label, parent=or_gate)
+        be_uid = f'{node.uri}-internal'
+        be_label = f'{trim_label(node.uri)}-Internal'
+        BasicEventNode(be_uid, be_label, parent=or_gate)
 
-            tails = set(self.edges[node])
+        if node not in self.edges:
+            path.remove(node)  # works, but shows a DAG structure in the tree. Not very readable.
+            return
 
-            # check for redundancy
-            redundancies = dict()
+        tails = set(self.edges[node])
 
+        # check for redundancy
+        redundancies = dict() #todo: can simply be a set...
+
+        for tail in tails:
+            if (node, tail) in redundancy_dag.edge_attributes:
+                for resource in redundancy_dag.edge_attributes[(node, tail)]["resources"]:
+                    # print(f"redundancy over {resource} for ({node},{tail})!")
+                    if resource in redundancies:
+                        redundancies[resource].add((node, tail))
+                    else:
+                        redundancies[resource] = {(node, tail)}
+
+        if len(redundancies) == 0:
+            # no redundancy relations for this node
             for tail in tails:
-                if (node, tail) in redundancy_dag.edge_attributes:
-                    for resource in redundancy_dag.edge_attributes[(node, tail)]["resources"]:
-                        # print(f"redundancy over {resource} for ({node},{tail})!")
-                        if resource in redundancies:
-                            redundancies[resource].add((node, tail))
-                        else:
-                            redundancies[resource] = {(node, tail)}
+                self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
 
-            if len(redundancies) == 0:
-                # no redundancy relations for this node
-                for tail in tails:
-                    self.buildFT(or_gate, tail, redundancy_dag, path)
+        for resource in redundancies:
+            # construct an AND gate for the resource redundancy relations
+            and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource)}", parent=or_gate)
 
-            for resource in redundancies:
-                # construct an AND gate for the resource redundancy relations
-                and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", f"{trim_label(or_gate.get_pretty_name())}-{trim_label(resource)}", parent=or_gate)
+            for (_, tail) in redundancies[resource]:
+                self.buildFT(and_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
 
-                for (head, tail) in redundancies[resource]:
-                    self.buildFT(and_gate, tail, redundancy_dag, path)
+        # else:
+        #
+        #     # generate BE for internal failure
+        #     be_uid = f'{node.uri}-internal'
+        #     be_label = f'{trim_label(node.uri)}-Internal'
+        #     BasicEventNode(be_uid, be_label, parent=parent)
 
-        else:
-
-            # generate only BE for internal failure
-            be_uid = f'{node.uri}-internal'
-            be_label = f'{trim_label(node.uri)}-Internal'
-            BasicEventNode(be_uid, be_label, parent=parent)
-
-        # todo: path.remove(node)
+        path.remove(node) # works, but shows a DAG structure in the tree. Not very readable.
 
     def render(self, path: str, view=False):
 

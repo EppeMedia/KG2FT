@@ -1,6 +1,8 @@
 import sys
-import upload_model
-import synthesize_fault_tree
+from adapters import capella_import
+from synthesis import synthesize_fault_tree
+
+ENDPOINT = "http://localhost:7200/repositories/rams_ontology"
 
 def run():
 
@@ -21,14 +23,14 @@ def run():
         tle_uids.append(tle_uid)
 
     # upload the model
-    upload_model.upload(model_path)
+    capella_import.upload(model_path, overwrite=True)
 
     for i in range(0, len(pbfl_paths)):
 
         pbfl_path = pbfl_paths[i]
         tle_uid = tle_uids[i]
 
-        synthesize_fault_tree.synthesize(tle_uid)
+        synthesize_fault_tree.synthesize(ENDPOINT, tle_uid, model_path)
 
         # for each TLE, construct a BFL file from the generated Galileo file and the partial-BFL file
         galileo_file_path = f"out/{tle_uid}.galileo"

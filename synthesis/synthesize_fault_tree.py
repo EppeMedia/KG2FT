@@ -1,6 +1,6 @@
 from kg2ft.DAG import DAG, Node
 from kg2ft.FaultTree import FaultTree
-import kg2ft.Fetch as Fetch
+from kg2ft import Fetch
 from kg2ft.Utils import trim_label
 
 
@@ -101,10 +101,10 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(component_uri: str):
+def synthesize(endpoint: str, component_uri: str, source: str = None):
 
-    fdep_chains = Fetch.fetch_fdep_chains()
-    redundancies = Fetch.fetch_redundancies()
+    fdep_chains = Fetch.fetch_fdep_chains(endpoint, source)
+    redundancies = Fetch.fetch_redundancies(endpoint, source)
 
     abstractedDataframe = fdep_chains.apply(fdep_graph, axis="columns", result_type='expand')
 
@@ -147,11 +147,12 @@ def synthesize(component_uri: str):
             tops = {top}
 
     else:
-        tops = { fdep_dag.findNode(component_uri) }
-
-    # TODO: remove! Parameterize
-    # tops.add(fdep_dag.findNode("www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/Drive-System"))
-    # tops.add(fdep_dag.findNode("www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/Cylinder1"))
+        component_node = fdep_dag.findNode(component_uri)
+        if component_node is None:
+            print(f"Could not find component node {component_uri}")
+            tops = {}
+        else:
+            tops = { fdep_dag.findNode(component_uri) }
 
     for top in tops:
 

@@ -1,14 +1,19 @@
+from typing import LiteralString
+
 import capellambse
-from rdflib import Graph, RDF, Namespace, URIRef
+from rdflib import Graph, RDF, Namespace, URIRef, Literal
 import requests
+
+from ..kg2ft.Fetch import ONTOLOGY_PREFIX
+
 
 def name_to_uri(name):
     # replace spaces
     clean_name = "-".join(name.split())
     # wrap in URI
-    return URIRef(f"http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/{clean_name}")
+    return URIRef(f"http://{ONTOLOGY_PREFIX}{clean_name}")
 
-def upload(model_path: str):
+def upload(model_path: str, overwrite=False):
 
     # Load the Capella project
     model = capellambse.MelodyModel(model_path)
@@ -76,19 +81,30 @@ def upload(model_path: str):
 
 
     g = Graph()
-    EX = Namespace("http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/")
+    EX = Namespace(f"http://{ONTOLOGY_PREFIX}")
+
+    def meta_tags(uri: URIRef, discardable=False):
+        g.add((uri, EX.fromSource, Literal(f'"{model_path}"')))
+        if discardable:
+            g.add((uri, EX.isDiscardable, Literal(True)))
 
     # add all the components w/ their type
     for c in consumes:
         g.add((c[0], RDF.type, EX.Component))
+        meta_tags(c[0], True)
     for p in produces:
         g.add((p[0], RDF.type, EX.Component))
+        meta_tags(p[0], True)
     for o in outs:
         g.add((o[0], RDF.type, EX.Component))
         g.add((o[1], RDF.type, EX.Component))
+        meta_tags(o[0], True)
+        meta_tags(o[1], True)
     for i in ins:
         g.add((i[0], RDF.type, EX.Component))
         g.add((i[1], RDF.type, EX.Component))
+        meta_tags(i[0], True)
+        meta_tags(i[1], True)
 
     # add all parthood relations
     for part in parthood:
@@ -97,6 +113,7 @@ def upload(model_path: str):
     # add all the component functions
     for f in funcs:
         g.add((f[0], EX.has, f[1]))
+        meta_tags(f[1], True)
 
     # add all the consumption/production functions w/ their type
     for c in consumes:
@@ -107,8 +124,10 @@ def upload(model_path: str):
     # add all the resources w/ their type
     for c in consumes:
         g.add((c[2], RDF.type, EX.Resource))
+        meta_tags(c[2], True)
     for p in produces:
         g.add((p[2], RDF.type, EX.Resource))
+        meta_tags(p[2], True)
 
     # add all the IO relations between components
     for o in outs:
@@ -130,6 +149,31 @@ def upload(model_path: str):
 
     # prepare upload
 
+    # SPARQL endpoint
+    url = "http://localhost:7200/repositories/rams_ontology/statements"
+
+    # Send the query as form-urlencoded
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/sparql-results+json"
+    }
+
+    if overwrite:
+        # delete old facts from this source
+        print(f"Overwriting all facts from source {model_path}...")
+        delete_query = f"""
+            PREFIX : <http://{ONTOLOGY_PREFIX}>
+            DELETE WHERE {{
+                ?o :fromSource "{model_path}".
+                ?o :isDiscardable true.
+                ?o ?p ?s.
+                ?c ?q ?o.
+            }}
+        """
+        response = requests.post(url, data={'update': delete_query}, headers=headers)
+        print("Delete operation response status:", response.status_code)
+        response.raise_for_status()
+
     # Serialize the graph to N-Triples (SPARQL-safe)
     triples = g.serialize(format="nt")
     if isinstance(triples, bytes):
@@ -141,15 +185,6 @@ def upload(model_path: str):
         {triples}
         }}
     """
-
-    # SPARQL endpoint (without /statements!)
-    url = "http://localhost:7200/repositories/rams_ontology/statements"
-
-    # Send the query as form-urlencoded
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/sparql-results+json"
-    }
 
     response = requests.post(url, data={'update': sparql_query}, headers=headers)
 
