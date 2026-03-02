@@ -1,0 +1,10 @@
+# Populates the KG with the printer use case with a refined drying drum
+
+
+{ProvidePaper1, SupplyPower1},
+{SupplyPower1, ProvidePaper2},
+{ProvidePaper3, SupplyPower1},
+
+{SupplyPower2, ProvidePaper2},
+{SupplyPower2, ProvidePaper3},
+{SupplyPower2, ProvidePaper1}

@@ -2,70 +2,87 @@ import requests
 from io import StringIO
 import pandas as pd
 
-ENDPOINT = "http://localhost:7200/repositories/rams_ontology"
-
-# todo: ntagengerwa.nl
-ONTOLOGY_PREFIX = "www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/"
-
 FDEP_CHAIN_QUERY = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX : <http://{ONTOLOGY_PREFIX}>
+PREFIX : <%1>
 
-SELECT ?component1 ?component2 ?system ?resource
+SELECT ?c1 ?c2 ?f1 ?f2 ?r
 
 WHERE {{
+  ?c1 rdf:type :Component.
+  ?c2 rdf:type :Component.
 
-  %1
+  ?c1 :has ?f1.
+  ?f1 rdf:type :Production.
+  ?f1 :produces ?r.
 
-  ?component1 rdf:type :Component .
-  ?component2 rdf:type :Component .
+  ?c2 :has ?f2.
+  ?f2 rdf:type :Consumption.
+  ?f2 :consumes ?r.
+  
+  ?r rdf:type :ResourceType.
+    
+  ?exchange rdf:type :ResourceExchange.
+  ?f1 :provides ?exchange.
+  ?exchange :item ?r.
+  ?f2 :receives ?exchange.
 
-  {{?component1 :outputsTo ?component2 .}} UNION {{ ?component2 :inputFrom ?component1 . }}
-
-  ?component1 :has ?function1 .
-  ?function1 rdf:type :Production .
-  ?function1 :produces ?resource.
-
-  ?component2 :has ?function2 .
-  ?function2 rdf:type :Consumption .
-  ?function2 :consumes ?resource .
+  ?f1 :outputsTo ?f2.
 }}
 """
-# todo: remove lubrication system filter!
 
 REDUNDANCY_QUERY = f"""
+PREFIX : <%1>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX : <http://{ONTOLOGY_PREFIX}>
 
-SELECT ?source1 ?source2 ?sink ?resource
+SELECT ?source1 ?source2 ?sink
+    ?f1 ?f2 ?f3 ?r
 
 WHERE {{
 
-  %1
+  %2
 
-  ?source1 :outputsTo ?sink .
-  ?source2 :outputsTo ?sink .
+  ?source1 rdf:type :Component.
+  ?source2 rdf:type :Component.
+  ?sink rdf:type :Component.
 
-  ?source1 :has ?function1 .
-  ?function1 rdf:type :Production .
-  ?function1 :produces ?resource.
+  ?source1 :has ?f1.
+  ?f1 rdf:type :Production.
+  ?f1 :produces ?r.
+    
+  ?source2 :has ?f2.
+  ?f2 rdf:type :Production.
+  ?f2 :produces ?r.
 
-  ?source2 :has ?function2 .
-  ?function2 rdf:type :Production .
-  ?function2 :produces ?resource.
+  ?sink :has ?f3.
+  ?f3 rdf:type :Consumption.
+  ?f3 :consumes ?r.
+  
+  ?r rdf:type :ResourceType.
+    
+  ?exchange1 rdf:type :ResourceExchange.
+  ?f1 :provides ?exchange1.
+  ?exchange1 :item ?r.
+  ?f3 :receives ?exchange1.
 
-  ?sink :has ?function3 .
-  ?function3 rdf:type :Consumption .
-  ?function3 :consumes ?resource .
+  ?f1 :outputsTo ?f3.
+    
+  ?exchange2 rdf:type :ResourceExchange.
+  ?f2 :provides ?exchange2.  
+  ?exchange2 :item ?r.
+  ?f3 :receives ?exchange2.
 
-  FILTER (?source1 != ?source2)
+  ?f2 :outputsTo ?f3.
+
+  FILTER (?f1 != ?f2).
 }}
 """
 
-def fetch_fdep_chains(endpoint: str, source: str = None) -> pd.DataFrame:
+def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
 
     # Select only facts from the specified source
-    query = FDEP_CHAIN_QUERY.replace("%1", '' if source is None else f'?component1 :fromSource "\\"{source}\\"".')
+    query_ = FDEP_CHAIN_QUERY.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?component1 :fromSource "\\"{source}\\"".')
 
     params = {
         "query": query,
@@ -77,10 +94,11 @@ def fetch_fdep_chains(endpoint: str, source: str = None) -> pd.DataFrame:
 
     return pd.read_csv(StringIO(response_csv))
 
-def fetch_redundancies(endpoint: str, source: str = None) -> pd.DataFrame:
+def fetch_redundancies(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
 
     # Select only facts from the specified source
-    query = REDUNDANCY_QUERY.replace("%1", '' if source is None else f'?sink :fromSource "\\"{source}\\"".')
+    query_ = REDUNDANCY_QUERY.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?sink :fromSource "\\"{source}\\"".')
 
     params = {
         "query": query,

@@ -51,6 +51,9 @@ class DAG:
                 if tail.uri == uri:
                     return tail
 
+        if uri.startswith('http'):
+            return self.findNode(uri.replace('http://', ''))
+
         return None
 
     # recursively build the FT
@@ -59,9 +62,9 @@ class DAG:
         # check for cycles
         if node in path:
             # print(f'Cycle detected at {node}! Breaking...')
-            be_uid = f'{parent.getUID()}-{node.uri}-cycle'
+            be_uid = f'{parent.getUID()}-{node.uri}--cycle'
             # be_label = f'{parent.get_pretty_name()}-{node.uri}\nCycle'
-            be_label = f'{trim_label(node.uri)}-cycle'
+            be_label = f'{trim_label(node.uri)}--cycle'
             ExternalTreeNode(be_uid, be_label, parent=parent)
             return
 
@@ -70,11 +73,12 @@ class DAG:
         # if node in self.edges:
 
         # generate OR gate
+        parent_uri = f"-{parent.getUID()}" if parent is not None else ""
         or_gate_label = f"{trim_label(node.uri)} fails to produce {edge_attributes["label"]}" if edge_attributes is not None else f"{trim_label(node.uri)} fails"
-        or_gate = ORNode(node.uri, or_gate_label, parent=parent)
+        or_gate = ORNode(f"{node.uri}{parent_uri}", or_gate_label, parent=parent)
 
         be_uid = f'{node.uri}-internal'
-        be_label = f'{trim_label(node.uri)}-Internal'
+        be_label = f'{trim_label(node.uri)}-Internal' # todo: would be great to have access to the function's owning component for the label here
         BasicEventNode(be_uid, be_label, parent=or_gate)
 
         if node not in self.edges:
@@ -104,7 +108,7 @@ class DAG:
 
         for resource in redundancies:
             # construct an AND gate for the resource redundancy relations
-            and_gate = ANDNode(f"node.{or_gate}_redundancy_{resource}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource)}", parent=or_gate)
+            and_gate = ANDNode(f"{or_gate.uid}-redundancy-{resource}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource)}", parent=or_gate)
 
             for (_, tail) in redundancies[resource]:
                 self.buildFT(and_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])

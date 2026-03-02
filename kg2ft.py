@@ -4,13 +4,14 @@ from synthesis import synthesize_fault_tree
 def run():
 
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [endpoint] [UUID]. Please specify a knowledge graph SPARQL endpoint, and the UUID of a Component to generate a fault tree for. Exiting.")
+        print(f"Usage: {sys.argv[0]} [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a Function to generate a single fault tree for. Exiting...")
         exit()
 
     endpoint = sys.argv[1]
-    UUID = sys.argv[2]
+    PREFIX = sys.argv[2]
+    UUID = sys.argv[3]
 
-    synthesize_fault_tree.synthesize(endpoint, UUID)
+    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID)
 
 if __name__ == "__main__":
     run()

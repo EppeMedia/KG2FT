@@ -1,0 +1,109 @@
+@prefix : <http://ntagengerwa.nl#>.
+@prefix gufo: <http://purl.org/nemo/gufo#>.
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>.
+@prefix owl: <http://www.w3.org/2002/07/owl#>.
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
+
+<http://ntagengerwa.nl> rdf:type owl:Ontology;
+    owl:imports gufo:.
+:Component rdf:type owl:Class, gufo:Kind, owl:NamedIndividual;
+    rdfs:subClassOf gufo:FunctionalComplex;
+    rdfs:label "Component"@en.
+:Capability rdf:type owl:Class, gufo:Kind, owl:NamedIndividual;
+    rdfs:subClassOf gufo:IntrinsicMode;
+    rdfs:label "Capability"@en.
+:Function rdf:type owl:Class, gufo:EventType, owl:NamedIndividual;
+    rdfs:subClassOf gufo:Event;
+    rdfs:label "Function"@en.
+:Consumption rdf:type owl:Class, gufo:Role, owl:NamedIndividual;
+    rdfs:label "Consumption"@en.
+:Production rdf:type owl:Class, gufo:Role, owl:NamedIndividual;
+    rdfs:label "Production"@en.
+:ResourceExchange rdf:type owl:Class, gufo:Kind, owl:NamedIndividual;
+    rdfs:subClassOf gufo:Relator;
+    rdfs:label "Resource Exchange"@en.
+:ResourceType rdf:type owl:NamedIndividual;
+    rdfs:subClassOf gufo:ConcreteIndividualType;
+    rdfs:label "Resource Type"@en.
+:Consumption rdfs:subClassOf :Capability.
+:Production rdfs:subClassOf :Capability.
+:Capability owl:equivalentClass [
+  rdf:type owl:Class;
+  owl:unionOf (:Consumption :Production)
+].
+:has rdf:type owl:ObjectProperty;
+    rdfs:domain :Component;
+    rdfs:range :Capability;
+    rdfs:label "has"@en.
+:outputsTo rdf:type owl:ObjectProperty;
+    rdfs:domain :Production;
+    rdfs:range :Consumption;
+    rdfs:label "outputsTo"@en;
+    rdf:type gufo:MaterialRelationshipType.
+:consumes rdf:type owl:ObjectProperty;
+    rdfs:domain :Consumption;
+    rdfs:range :ResourceType;
+    rdfs:label "consumes"@en.
+:produces rdf:type owl:ObjectProperty;
+    rdfs:domain :Production;
+    rdfs:range :ResourceType;
+    rdfs:label "produces"@en.
+:ResourceExchange gufo:isDerivedFrom :outputsTo.
+:Capability rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty gufo:inheresIn;
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Component
+].
+:Function rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty [ owl:inverseOf gufo:manifestedIn ];
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Capability
+].
+:Capability rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty gufo:manifestedIn;
+  owl:maxQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Function
+].
+:Function rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty [ owl:inverseOf gufo:participatedIn ];
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Component
+].
+:Production rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty [ owl:inverseOf gufo:mediates ];
+  owl:someValuesFrom :ResourceExchange
+].
+:ResourceExchange rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty gufo:mediates;
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Production
+].
+:Consumption rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty [ owl:inverseOf gufo:mediates ];
+  owl:someValuesFrom :ResourceExchange
+].
+:ResourceExchange rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty gufo:mediates;
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :Consumption
+].
+:ResourceType rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty [ owl:inverseOf gufo:mediates ];
+  owl:someValuesFrom :ResourceExchange
+].
+:ResourceExchange rdfs:subClassOf [
+  rdf:type owl:Restriction;
+  owl:onProperty gufo:mediates;
+  owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger;
+  owl:onClass :ResourceType
+].

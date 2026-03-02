@@ -6,19 +6,18 @@ from kg2ft.Utils import trim_label
 
 # Transforms the subject/object relationship "subject supplies resource to object" to "object is dependent on subject for resource".
 def fdep_graph(row):
-    subject_uri = row["component1"]
-    resource_uri = row["resource"]
-    object_uri = row["component2"]
-    system_uri = row["system"]
+    subject_uri = row["f1"]
+    resource_uri = row["r"]
+    object_uri = row["f2"]
+    # system_uri = row["system"]
 
     return {"subject": object_uri,
             "resource": resource_uri,
-            "object": subject_uri,
-            "system": system_uri}
+            "object": subject_uri}
+            # "system": system_uri}
 
 def parse_chain_dag(dag: DAG, row) -> None:
 
-    # todo: use the system URI to color the DAG/FT: systemURI = Node(row["system"])
     subject = Node(row["subject"], {'label': trim_label(row["subject"])})
     object = Node(row["object"], {'label': trim_label(row["object"])})
     resource_uri = row["resource"]
@@ -37,10 +36,10 @@ def parse_chain_dag(dag: DAG, row) -> None:
 
 def redundancy_graph(row):
 
-    source1 = row["source1"]
-    source2 = row["source2"]
-    sink = row["sink"]
-    resource = row["resource"]
+    source1 = row["f1"]
+    source2 = row["f2"]
+    sink = row["f3"]
+    resource = row["r"]
 
     return {"source1": source1,
             "source2": source2,
@@ -89,22 +88,22 @@ def to_galileo(ftree: FaultTree) -> str:
             # lines.append(f"{node.get_pretty_name()};")
             return
 
-        child_names = " ".join(child.get_pretty_name() for child in node.children)
-        lines.append(f"{node.get_pretty_name()} {node.label}  {child_names};")
+        child_names = " ".join(f"{child.uid.replace(".", "_").replace(" ", "_").replace("/", "_")}" for child in node.children)
+        lines.append(f"{node.uid.replace(".", "_").replace("/", "_")} {node.label} {child_names};")
 
         for child in node.children:
             emit_node(child)
 
     # Emit top-level definition
-    lines.append(f"toplevel {ftree.root.get_pretty_name()};")
+    lines.append(f"toplevel {ftree.root.uid.replace(".", "_").replace("/", "_").replace(" ", "_")};")
     emit_node(ftree.root)
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, component_uri: str, source: str = None):
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None):
 
-    fdep_chains = Fetch.fetch_fdep_chains(endpoint, source)
-    redundancies = Fetch.fetch_redundancies(endpoint, source)
+    fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source)
+    redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
 
     abstractedDataframe = fdep_chains.apply(fdep_graph, axis="columns", result_type='expand')
 
@@ -149,7 +148,7 @@ def synthesize(endpoint: str, component_uri: str, source: str = None):
     else:
         component_node = fdep_dag.findNode(component_uri)
         if component_node is None:
-            print(f"Could not find component node {component_uri}")
+            print(f"Could not find node {component_uri}")
             tops = {}
         else:
             tops = { fdep_dag.findNode(component_uri) }

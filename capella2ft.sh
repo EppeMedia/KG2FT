@@ -6,7 +6,7 @@ PATH=/opt/homebrew/bin:$PATH
 
 cd /Users/m.a.ntagengerwa/repos/Capella2FT || exit
 source ./.venv/bin/activate
-python programs/capella2ft.py "$@" > /dev/null 2>&1
+python capella2ft.py "$@" > /dev/null 2>&1
 
 # call query solver
 cd /Users/m.a.ntagengerwa/Downloads/bfl-qsat-implementation-with-experiments-main || exit

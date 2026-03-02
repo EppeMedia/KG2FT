@@ -1,0 +1,321 @@
+# Populates the KG with the printer use case with a refined conveyor belt
+
+PREFIX : <http://ntagengerwa.nl/ontologies/2025/10/tdsc/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+insert data {
+
+    :PSU1 rdf:type :Component.
+    :PSU2 rdf:type :Component.
+    :CableHarness rdf:type :Component.
+    :PaperTray1 rdf:type :Component.
+    :PaperTray2 rdf:type :Component.
+    :PaperTray3 rdf:type :Component.
+    :TransportBelt rdf:type :Component.
+    :HandOverBelt rdf:type :Component.
+    :OpticalPositionSensor rdf:type :Component.
+    :ClosedLoopControlSystem rdf:type :Component.
+    :TiltRoller rdf:type :Component.
+    :PrintHead rdf:type :Component.
+    :InkReservoir rdf:type :Component.
+    :DryingDrum rdf:type :Component.
+    :PaperBasket rdf:type :Component.
+
+
+    :Electricity rdf:type :ResourceType.
+    :BlankPaper rdf:type :ResourceType.
+    :WetPrintedPaper rdf:type :ResourceType.
+    :DryPrintedPaper rdf:type :ResourceType.
+    :Light rdf:type :ResourceType.
+    :CorrectiveForce rdf:type :ResourceType.
+    :SignalTilt rdf:type :ResourceType.
+    :SignalPosition rdf:type :ResourceType.
+
+
+    :DistributeElectricity rdf:type :Consumption.
+    :ProvidePaper1 rdf:type :Consumption.
+    :ProvidePaper2 rdf:type :Consumption.
+    :ProvidePaper3 rdf:type :Consumption.
+    :TransportPaper rdf:type :Consumption.
+    :HandOverPaper rdf:type :Consumption.
+    :MeasurePosition rdf:type :Consumption.
+    :StepDownVoltage rdf:type :Consumption.
+    :DetermineCounterTilt rdf:type :Consumption.
+    :Tilt rdf:type :Consumption.
+    :DepositInk rdf:type :Consumption.
+    :DryPaper rdf:type :Consumption.
+    :StorePaper rdf:type :Consumption.
+
+
+    :DistributeElectricity :consumes :Electricity.
+    :ProvidePaper1 :consumes :Electricity.
+    :ProvidePaper2 :consumes :Electricity.
+    :ProvidePaper3 :consumes :Electricity.
+    :TransportPaper :consumes :BlankPaper.
+    :TransportPaper :consumes :Electricity.
+    :TransportPaper :consumes :Ink.
+    :HandOverPaper :consumes :WetPrintedPaper.
+    :HandOverPaper :consumes :Electricity.
+    :HandOverPaper :consumes :CorrectiveForce.
+    :MeasurePosition :consumes :Light.
+    :MeasurePosition :consumes :Electricity.
+    :DetermineCounterTilt :consumes :SignalPosition.
+    :DetermineCounterTilt :consumes :Electricity.
+    :StepDownVoltage :consumes :Electricity.
+    :Tilt :consumes :SignalTilt.
+    :Tilt :consumes :Electricity.
+    :DepositInk :consumes :Ink.
+    :DepositInk :consumes :Electricity.
+    :DryPaper :consumes :WetPrintedPaper.
+    :DryPaper :consumes :Electricity.
+    :StorePaper :consumes :DryPrintedPaper.
+
+    :SupplyPower1 rdf:type :Production.
+    :SupplyPower2 rdf:type :Production.
+    :DistributeElectricity rdf:type :Production.
+    :ProvidePaper1 rdf:type :Production.
+    :ProvidePaper2 rdf:type :Production.
+    :ProvidePaper3 rdf:type :Production.
+    :TransportPaper rdf:type :Production.
+    :ReflectLight rdf:type :Production.
+    :HandOverPaper rdf:type :Production.
+    :MeasurePosition rdf:type :Production.
+    :StepDownVoltage rdf:type :Production.
+    :DetermineCounterTilt rdf:type :Production.
+    :Tilt rdf:type :Production.
+    :ProvideInk rdf:type :Production.
+    :DepositInk rdf:type :Production.
+    :DryPaper rdf:type :Production.
+
+    :SupplyPower1 :produces :Electricity.
+    :SupplyPower2 :produces :Electricity.
+    :DistributeElectricity :produces :Electricity.
+    :ProvidePaper1 :produces :BlankPaper.
+    :ProvidePaper2 :produces :BlankPaper.
+    :ProvidePaper3 :produces :BlankPaper.
+    :TransportPaper :produces :WetPrintedPaper.
+    :HandOverPaper :produces :WetPrintedPaper.
+    :ReflectLight :produces :Light.
+    :MeasurePosition :produces :SignalPosition.
+    :StepDownVoltage :produces :Electricity.
+    :DetermineCounterTilt :produces :SignalTilt.
+    :Tilt :produces :CorrectiveForce.
+    :ProvideInk :produces :Ink.
+    :DepositInk :produces :Ink.
+    :DryPaper :produces :DryPrintedPaper.
+
+    :PSU1 :has :SupplyPower1.
+    :PSU2 :has :SupplyPower2.
+    :CableHarness :has :DistributeElectricity.
+    :PaperTray1 :has :ProvidePaper1.
+    :PaperTray2 :has :ProvidePaper2.
+    :PaperTray3 :has :ProvidePaper3.
+    :TransportBelt :has :TransportPaper.
+    :HandOverBelt :has :ReflectLight.
+    :HandOverBelt :has :HandOverPaper.
+    :OpticalPositionSensor :has :MeasurePosition.
+    :ClosedLoopControlSystem :has :StepDownVoltage.
+    :ClosedLoopControlSystem :has :DetermineCounterTilt.
+    :TiltRoller :has :Tilt.
+    :InkReservoir :has :ProvideInk.
+    :PrintHead :has :DepositInk.
+    :DryingDrum :has :DryPaper.
+    :PaperBasket :has :StorePaper.
+
+
+    :SupplyPower1 :outputsTo :DepositInk.
+	:SupplyPower1_Electricity_DepositInk rdf:type :ResourceExchange.
+    :SupplyPower1 :provides :SupplyPower1_Electricity_DepositInk.
+    :SupplyPower1_Electricity_DepositInk :item :Electricity.
+    :DepositInk :receives :SupplyPower1_Electricity_DepositInk.
+
+    :SupplyPower1 :outputsTo :DistributeElectricity.
+	:SupplyPower1_Electricity_DistributeElectricity rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_DistributeElectricity.
+	:SupplyPower1_Electricity_DistributeElectricity :item :Electricity.
+	:DistributeElectricity :receives :SupplyPower1_Electricity_DistributeElectricity.
+
+    :SupplyPower1 :outputsTo :TransportPaper.
+	:SupplyPower1_Electricity_TransportPaper rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_TransportPaper.
+	:SupplyPower1_Electricity_TransportPaper :item :Electricity.
+	:TransportPaper :receives :SupplyPower1_Electricity_TransportPaper.
+
+    :SupplyPower1 :outputsTo :HandOverPaper.
+	:SupplyPower1_Electricity_HandOverPaper rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_HandOverPaper.
+	:SupplyPower1_Electricity_HandOverPaper :item :Electricity.
+	:HandOverPaper :receives :SupplyPower1_Electricity_HandOverPaper.
+
+    :SupplyPower1 :outputsTo :StepDownVoltage.
+	:SupplyPower1_Electricity_StepDownVoltage rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_StepDownVoltage.
+	:SupplyPower1_Electricity_StepDownVoltage :item :Electricity.
+	:StepDownVoltage :receives :SupplyPower1_Electricity_StepDownVoltage.
+
+    :SupplyPower1 :outputsTo :DetermineCounterTilt.
+	:SupplyPower1_Electricity_DetermineCounterTilt rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_DetermineCounterTilt.
+	:SupplyPower1_Electricity_DetermineCounterTilt :item :Electricity.
+	:DetermineCounterTilt :receives :SupplyPower1_Electricity_DetermineCounterTilt.
+
+    :SupplyPower1 :outputsTo :Tilt.
+	:SupplyPower1_Electricity_Tilt rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_Tilt.
+	:SupplyPower1_Electricity_Tilt :item :Electricity.
+	:Tilt :receives :SupplyPower1_Electricity_Tilt.
+
+    :SupplyPower1 :outputsTo :DryPaper.
+	:SupplyPower1_Electricity_DryPaper rdf:type :ResourceExchange.
+	:SupplyPower1 :provides :SupplyPower1_Electricity_DryPaper.
+	:SupplyPower1_Electricity_DryPaper :item :Electricity.
+	:DryPaper :receives :SupplyPower1_Electricity_DryPaper.
+
+
+    :SupplyPower2 :outputsTo :DepositInk.
+	:SupplyPower2_Electricity_DepositInk rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_DepositInk.
+	:SupplyPower2_Electricity_DepositInk :item :Electricity.
+	:DepositInk :receives :SupplyPower2_Electricity_DepositInk.
+
+    :SupplyPower2 :outputsTo :DistributeElectricity.
+	:SupplyPower2_Electricity_DistributeElectricity rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_DistributeElectricity.
+	:SupplyPower2_Electricity_DistributeElectricity :item :Electricity.
+	:DistributeElectricity :receives :SupplyPower2_Electricity_DistributeElectricity.
+
+    :SupplyPower2 :outputsTo :TransportPaper.
+	:SupplyPower2_Electricity_TransportPaper rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_TransportPaper.
+	:SupplyPower2_Electricity_TransportPaper :item :Electricity.
+	:TransportPaper :receives :SupplyPower2_Electricity_TransportPaper.
+
+    :SupplyPower2 :outputsTo :HandOverPaper.
+	:SupplyPower2_Electricity_HandOverPaper rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_HandOverPaper.
+	:SupplyPower2_Electricity_HandOverPaper :item :Electricity.
+	:HandOverPaper :receives :SupplyPower2_Electricity_HandOverPaper.
+
+    :SupplyPower2 :outputsTo :StepDownVoltage.
+	:SupplyPower2_Electricity_StepDownVoltage rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_StepDownVoltage.
+	:SupplyPower2_Electricity_StepDownVoltage :item :Electricity.
+	:StepDownVoltage :receives :SupplyPower2_Electricity_StepDownVoltage.
+
+    :SupplyPower2 :outputsTo :DetermineCounterTilt.
+	:SupplyPower2_Electricity_DetermineCounterTilt rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_DetermineCounterTilt.
+	:SupplyPower2_Electricity_DetermineCounterTilt :item :Electricity.
+	:DetermineCounterTilt :receives :SupplyPower2_Electricity_DetermineCounterTilt.
+
+    :SupplyPower2 :outputsTo :Tilt.
+	:SupplyPower2_Electricity_Tilt rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_Tilt.
+	:SupplyPower2_Electricity_Tilt :item :Electricity.
+	:Tilt :receives :SupplyPower2_Electricity_Tilt.
+
+    :SupplyPower2 :outputsTo :DryPaper.
+	:SupplyPower2_Electricity_DryPaper rdf:type :ResourceExchange.
+	:SupplyPower2 :provides :SupplyPower2_Electricity_DryPaper.
+	:SupplyPower2_Electricity_DryPaper :item :Electricity.
+	:DryPaper :receives :SupplyPower2_Electricity_DryPaper.
+
+
+    :DistributeElectricity :outputsTo :ProvidePaper1.
+	:DistributeElectricity_Electricity_ProvidePaper1 rdf:type :ResourceExchange.
+	:DistributeElectricity :provides :DistributeElectricity_Electricity_ProvidePaper1.
+	:DistributeElectricity_Electricity_ProvidePaper1 :item :Electricity.
+	:ProvidePaper1 :receives :DistributeElectricity_Electricity_ProvidePaper1.
+
+    :DistributeElectricity :outputsTo :ProvidePaper2.
+	:DistributeElectricity_Electricity_ProvidePaper2 rdf:type :ResourceExchange.
+	:DistributeElectricity :provides :DistributeElectricity_Electricity_ProvidePaper2.
+	:DistributeElectricity_Electricity_ProvidePaper2 :item :Electricity.
+	:ProvidePaper2 :receives :DistributeElectricity_Electricity_ProvidePaper2.
+
+    :DistributeElectricity :outputsTo :ProvidePaper3.
+	:DistributeElectricity_Electricity_ProvidePaper3 rdf:type :ResourceExchange.
+	:DistributeElectricity :provides :DistributeElectricity_Electricity_ProvidePaper3.
+	:DistributeElectricity_Electricity_ProvidePaper3 :item :Electricity.
+	:ProvidePaper3 :receives :DistributeElectricity_Electricity_ProvidePaper3.
+
+    :ProvidePaper1 :outputsTo :TransportPaper.
+	:ProvidePaper1_BlankPaper_TransportPaper rdf:type :ResourceExchange.
+	:ProvidePaper1 :provides :ProvidePaper1_BlankPaper_TransportPaper.
+	:ProvidePaper1_BlankPaper_TransportPaper :item :BlankPaper.
+	:TransportPaper :receives :ProvidePaper1_BlankPaper_TransportPaper.
+
+    :ProvidePaper2 :outputsTo :TransportPaper.
+	:ProvidePaper2_BlankPaper_TransportPaper rdf:type :ResourceExchange.
+	:ProvidePaper2 :provides :ProvidePaper2_BlankPaper_TransportPaper.
+	:ProvidePaper2_BlankPaper_TransportPaper :item :BlankPaper.
+	:TransportPaper :receives :ProvidePaper2_BlankPaper_TransportPaper.
+
+    :ProvidePaper3 :outputsTo :TransportPaper.
+	:ProvidePaper3_BlankPaper_TransportPaper rdf:type :ResourceExchange.
+	:ProvidePaper3 :provides :ProvidePaper3_BlankPaper_TransportPaper.
+	:ProvidePaper3_BlankPaper_TransportPaper :item :BlankPaper.
+	:TransportPaper :receives :ProvidePaper3_BlankPaper_TransportPaper.
+
+    :ProvideInk :outputsTo :DepositInk.
+	:ProvideInk_Ink_DepositInk rdf:type :ResourceExchange.
+	:ProvideInk :provides :ProvideInk_Ink_DepositInk.
+	:ProvideInk_Ink_DepositInk :item :Ink.
+	:DepositInk :receives :ProvideInk_Ink_DepositInk.
+
+
+    :DepositInk :outputsTo :TransportPaper.
+	:DepositInk_Ink_TransportPaper rdf:type :ResourceExchange.
+	:DepositInk :provides :DepositInk_Ink_TransportPaper.
+	:DepositInk_Ink_TransportPaper :item :Ink.
+	:TransportPaper :receives :DepositInk_Ink_TransportPaper.
+
+    :TransportPaper :outputsTo :HandOverPaper.
+	:TransportPaper_WetPrintedPaper_HandOverPaper rdf:type :ResourceExchange.
+	:TransportPaper :provides :TransportPaper_WetPrintedPaper_HandOverPaper.
+	:TransportPaper_WetPrintedPaper_HandOverPaper :item :WetPrintedPaper.
+	:HandOverPaper :receives :TransportPaper_WetPrintedPaper_HandOverPaper.
+
+
+    :ReflectLight :outputsTo :MeasurePosition.
+	:ReflectLight_Light_MeasurePosition rdf:type :ResourceExchange.
+	:ReflectLight :provides :ReflectLight_Light_MeasurePosition.
+	:ReflectLight_Light_MeasurePosition :item :Light.
+	:MeasurePosition :receives :ReflectLight_Light_MeasurePosition.
+
+    :StepDownVoltage :outputsTo :MeasurePosition.
+	:StepDownVoltage_Electricity_MeasurePosition rdf:type :ResourceExchange.
+	:StepDownVoltage :provides :StepDownVoltage_Electricity_MeasurePosition.
+	:StepDownVoltage_Electricity_MeasurePosition :item :Electricity.
+	:MeasurePosition :receives :StepDownVoltage_Electricity_MeasurePosition.
+
+    :MeasurePosition :outputsTo :DetermineCounterTilt.
+	:MeasurePosition_SignalPosition_DetermineCounterTilt rdf:type :ResourceExchange.
+	:MeasurePosition :provides :MeasurePosition_SignalPosition_DetermineCounterTilt.
+	:MeasurePosition_SignalPosition_DetermineCounterTilt :item :SignalPosition.
+	:DetermineCounterTilt :receives :MeasurePosition_SignalPosition_DetermineCounterTilt.
+
+    :DetermineCounterTilt :outputsTo :Tilt.
+	:DetermineCounterTilt_SignalTilt_Tilt rdf:type :ResourceExchange.
+	:DetermineCounterTilt :provides :DetermineCounterTilt_SignalTilt_Tilt.
+	:DetermineCounterTilt_SignalTilt_Tilt :item :SignalTilt.
+	:Tilt :receives :DetermineCounterTilt_SignalTilt_Tilt.
+
+    :Tilt :outputsTo :HandOverPaper.
+	:Tilt_CorrectiveForce_HandOverPaper rdf:type :ResourceExchange.
+	:Tilt :provides :Tilt_CorrectiveForce_HandOverPaper.
+	:Tilt_CorrectiveForce_HandOverPaper :item :CorrectiveForce.
+	:HandOverPaper :receives :Tilt_CorrectiveForce_HandOverPaper.
+
+    :HandOverPaper :outputsTo :DryPaper.
+	:HandOverPaper_WetPrintedPaper_DryPaper rdf:type :ResourceExchange.
+	:HandOverPaper :provides :HandOverPaper_WetPrintedPaper_DryPaper.
+	:HandOverPaper_WetPrintedPaper_DryPaper :item :WetPrintedPaper.
+	:DryPaper :receives :HandOverPaper_WetPrintedPaper_DryPaper.
+
+    :DryPaper :outputsTo :StorePaper.
+	:DryPaper_DryPrintedPaper_StorePaper rdf:type :ResourceExchange.
+	:DryPaper :provides :DryPaper_DryPrintedPaper_StorePaper.
+	:DryPaper_DryPrintedPaper_StorePaper :item :DryPrintedPaper.
+	:StorePaper :receives :DryPaper_DryPrintedPaper_StorePaper.
+}
