@@ -51,7 +51,6 @@ def run():
         with open(pbfl_path, "r") as f:
             pbfl_file_contents = f.readlines()
 
-        # TODO: concatenate and write
         with open(f"out/{tle_uid}.bfl", "w") as f:
             f.writelines(galileo_file_contents)
             f.write("\r\n---\r\n")
