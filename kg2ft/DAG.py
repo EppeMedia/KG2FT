@@ -79,7 +79,10 @@ class DAG:
 
         be_uid = f'{node.uri}-internal'
         be_label = f'{trim_label(node.uri)}-Internal' # todo: would be great to have access to the function's owning component for the label here
-        BasicEventNode(be_uid, be_label, parent=or_gate)
+        be_failure_probability = 0.0
+        if node.node_attributes['failure_probability'] is not None:
+            be_failure_probability = node.node_attributes['failure_probability']
+        BasicEventNode(be_uid, be_label, parent=or_gate, failure_probability=be_failure_probability)
 
         if node not in self.edges:
             path.remove(node)  # works, but shows a DAG structure in the tree. Not very readable.
@@ -127,11 +130,13 @@ class DAG:
         graph = graphviz.Digraph(comment=f'{self.name} [DAG]', strict=True)
 
         for head in self.edges:
-            graph.node(head.uri, style='filled', **(head.node_attributes or {}))
+            head_label = getattr(head.node_attributes, 'label', None)
+            graph.node(head.uri, style='filled', label=head_label)
 
             for tail in self.edges[head]:
 
-                graph.node(tail.uri, style='filled', **(tail.node_attributes or {}))
+                tail_label = getattr(tail.node_attributes, 'label', None)
+                graph.node(tail.uri, style='filled', label=tail_label)
 
                 edge_attributes = dict(self.edge_attributes[(head, tail)]) if (head, tail) in self.edge_attributes else {}
                 for key in edge_attributes:

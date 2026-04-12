@@ -52,7 +52,7 @@ class Node:
 
     def render(self, graph) -> None:
 
-        graph.node(self.getUID(), self.label, style='filled', fillcolor=self.color if self.color is not None else 'lightblue')
+        graph.node(self.getUID(), self.get_pretty_name(), style='filled', fillcolor=self.color if self.color is not None else 'lightblue')
 
         for parent in self.parents:
             graph.edge(self.getUID(), parent.getUID())
@@ -98,17 +98,18 @@ class GateNode(Node):
 class ORNode(GateNode):
 
     def __init__(self, uid: str, label: str, children = None, parent = None):
-        super().__init__(uid, "OR", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/or_gate.svg', children, parent, label)
+        super().__init__(uid, "or", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/or_gate.svg', children, parent, label)
 
 class ANDNode(GateNode):
 
     def __init__(self, uid, label, children = None, parent = None):
-        super().__init__(uid, "AND", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/and_gate.svg', children, parent, label)
+        super().__init__(uid, "and", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/and_gate.svg', children, parent, label)
 
 class BasicEventNode(Node):
 
-    def __init__(self, uid, label, children: set = None, parent: Node = None):
+    def __init__(self, uid, label, children: set = None, parent: Node = None, failure_probability: float = 0.0):
         super().__init__(uid, label, None, parent)
+        self.failure_probability = failure_probability
 
     def __str__(self):
         return super().__str__()
@@ -116,7 +117,10 @@ class BasicEventNode(Node):
     def addChild(self, child: 'Node') -> None:
         raise Exception("Cannot add children to a basic event node!")
 
-class ExternalTreeNode(Node):
+    def get_pretty_name(self) -> str:
+        return f"{self.label} (e={self.failure_probability})"
+
+class ExternalTreeNode(BasicEventNode):
 
     def __init__(self, uid, label, children: set = None, parent: Node = None):
         super().__init__(uid, label, None, parent)

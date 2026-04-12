@@ -2,6 +2,51 @@ import requests
 from io import StringIO
 import pandas as pd
 
+NEW_FETCH = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <%1>
+
+SELECT ?r ?gamma ?g ?h ?k ?f ?alpha ?fFail ?gFail
+
+WHERE {{
+  
+  %2
+  
+  ?alpha rdf:type :Component.
+  ?alpha :has ?f.
+  ?f rdf:type :Capability.
+  ?f :consumes ?r.
+  ?f :failureProbability ?fFail.
+
+  ?gamma rdf:type :Component.
+  ?gamma :has ?g.
+  ?g rdf:type :Capability.
+  ?g :produces ?r.
+  ?g :failureProbability ?gFail.
+
+  ?inputinterface rdf:type :InputInterface.
+  ?inputinterface :component ?alpha.
+  ?inputinterface :channel ?c.
+  ?inputinterface :component_capabilities ?f.
+  ?inputinterface :channel_capabilities ?k.
+    
+  ?c rdf:type :Channel.
+  ?c :accommodates ?r.
+  ?c :has ?k.
+    ?k rdf:type :Capability.
+    ?k :produces ?r.
+  ?c :has ?h.
+    ?h rdf:type :Capability.
+    ?h :consumes ?r.
+    
+  ?outputinterface rdf:type :OutputInterface.
+  ?outputinterface :channel ?c.
+  ?outputinterface :component ?gamma.
+  ?outputinterface :channel_capabilities ?h.
+  ?outputinterface :component_capabilities ?g.
+}}
+"""
+
 FDEP_CHAIN_QUERY = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
@@ -9,6 +54,9 @@ PREFIX : <%1>
 SELECT ?c1 ?c2 ?f1 ?f2 ?r
 
 WHERE {{
+
+  %2
+
   ?c1 rdf:type :Component.
   ?c2 rdf:type :Component.
 
@@ -28,6 +76,77 @@ WHERE {{
   ?f2 :receives ?exchange.
 
   ?f1 :outputsTo ?f2.
+}}
+"""
+
+NEW_REDUNDANCY = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <%1>
+
+SELECT ?r ?gamma ?g ?h0 ?k0 ?nu ?m ?h1 ?k1 ?f ?alpha
+
+WHERE {{
+  
+  %2
+  
+  ?alpha rdf:type :Component.
+  ?alpha :has ?f.
+  ?f rdf:type :Capability.
+  ?f :consumes ?r.
+
+  ?gamma rdf:type :Component.
+  ?gamma :has ?g.
+  ?g rdf:type :Capability.
+  ?g :produces ?r.
+    
+  ?nu rdf:type :Component.
+  ?nu :has ?m.
+  ?m rdf:type :Capability.
+  ?m :produces ?r.
+  
+  ?inputinterface0 rdf:type :InputInterface.
+  ?inputinterface0 :component ?alpha.
+  ?inputinterface0 :channel ?c0.
+  ?inputinterface0 :component_capabilities ?f.
+  ?inputinterface0 :channel_capabilities ?k0.
+    
+  ?c0 rdf:type :Channel.
+  ?c0 :accommodates ?r.
+  ?c0 :has ?k0.
+    ?k0 rdf:type :Capability.
+    ?k0 :produces ?r.
+  ?c0 :has ?h0.
+    ?h0 rdf:type :Capability.
+    ?h0 :consumes ?r.
+    
+  ?outputinterface0 rdf:type :OutputInterface.
+  ?outputinterface0 :channel ?c0.
+  ?outputinterface0 :component ?gamma.
+  ?outputinterface0 :channel_capabilities ?h0.
+  ?outputinterface0 :component_capabilities ?g.
+    
+  # --- start redundant component ---
+    
+  ?inputinterface1 rdf:type :InputInterface.
+  ?inputinterface1 :component ?alpha.
+  ?inputinterface1 :channel ?c1.
+  ?inputinterface1 :component_capabilities ?f.
+  ?inputinterface1 :channel_capabilities ?k1.
+    
+  ?c1 rdf:type :Channel.
+  ?c1 :accommodates ?r.
+  ?c1 :has ?k1.
+    ?k1 rdf:type :Capability.
+    ?k1 :produces ?r.
+  ?c1 :has ?h1.
+    ?h1 rdf:type :Capability.
+    ?h1 :consumes ?r.
+    
+  ?outputinterface1 rdf:type :OutputInterface.
+  ?outputinterface1 :channel ?c1.
+  ?outputinterface1 :component ?gamma.
+  ?outputinterface1 :channel_capabilities ?h1.
+  ?outputinterface1 :component_capabilities ?g.
 }}
 """
 
@@ -81,8 +200,8 @@ WHERE {{
 def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
 
     # Select only facts from the specified source
-    query_ = FDEP_CHAIN_QUERY.replace("%1", prefix)
-    query = query_.replace("%2", '' if source is None else f'?component1 :fromSource "\\"{source}\\"".')
+    query_ = NEW_FETCH.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{source}\\"".')
 
     params = {
         "query": query,
@@ -97,8 +216,8 @@ def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None) -> pd.Data
 def fetch_redundancies(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
 
     # Select only facts from the specified source
-    query_ = REDUNDANCY_QUERY.replace("%1", prefix)
-    query = query_.replace("%2", '' if source is None else f'?sink :fromSource "\\"{source}\\"".')
+    query_ = NEW_REDUNDANCY.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{source}\\"".')
 
     params = {
         "query": query,

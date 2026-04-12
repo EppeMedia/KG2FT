@@ -1,5 +1,5 @@
 from kg2ft.DAG import DAG, Node
-from kg2ft.FaultTree import FaultTree
+from kg2ft.FaultTree import FaultTree, BasicEventNode
 from kg2ft import Fetch
 from kg2ft.Utils import trim_label
 
@@ -16,10 +16,54 @@ def fdep_graph(row):
             "object": subject_uri}
             # "system": system_uri}
 
+
+def new_fdep_graph(row):
+    f = row["f"]
+    fFail = row["fFail"]
+    k = row["k"]
+    h = row["h"]
+    g = row["g"]
+    gFail = row["gFail"]
+    r = row["r"]
+
+    return {"subject": f,
+            "subject_fail": fFail,
+            "resource": r,
+            "object": g,
+            "object_fail": gFail}
+
 def parse_chain_dag(dag: DAG, row) -> None:
 
     subject = Node(row["subject"], {'label': trim_label(row["subject"])})
     object = Node(row["object"], {'label': trim_label(row["object"])})
+    resource_uri = row["resource"]
+
+    if (subject, object) not in dag.edges:
+
+        dag.add_edge(subject, object, {"label": trim_label(resource_uri), "resources": {resource_uri}})
+
+    else:
+
+        # we only extend the resource set
+        resource_set = dag.edges[(subject, object)]["resources"]
+        resource_set.add(resource_uri)
+        label = ','.join(resource_set)
+        dag.edges[(subject, object)]["label"] = label
+
+def new_parse_chain_dag(dag: DAG, row) -> None:
+
+    subject_failure_probability = row["subject_fail"]
+    subject = Node(row["subject"], {
+        'label': trim_label(row["subject"]),
+        'failure_probability': subject_failure_probability
+    })
+
+    object_failure_probability = row["object_fail"]
+    object = Node(row["object"], {
+        'label': trim_label(row["object"]),
+        'failure_probability': object_failure_probability
+    })
+
     resource_uri = row["resource"]
 
     if (subject, object) not in dag.edges:
@@ -45,6 +89,22 @@ def redundancy_graph(row):
             "source2": source2,
             "sink": sink,
             "resource": resource}
+
+def new_redundancy_graph(row):
+
+    f = row["f"]
+    k0 = row["k0"]
+    h0 = row["h0"]
+    k1 = row["k1"]
+    h1 = row["h1"]
+    g = row["g"]
+    m = row["m"]
+    r = row["r"]
+
+    return {"source1": g,
+            "source2": m,
+            "sink": f,
+            "resource": r}
 
 def parse_redundancy_dag(dag: DAG, row) -> None:
 
@@ -84,12 +144,17 @@ def to_galileo(ftree: FaultTree) -> str:
 
     def emit_node(node):
 
-        if len(node.children) == 0:
-            # lines.append(f"{node.get_pretty_name()};")
+        if len(node.children) == 0 and isinstance(node, BasicEventNode):
+            # line = f"{node.uid.replace(".", "_").replace("/", "_")} prob={node.failure_probability};"
+            line = f"{node.uid.replace(".", "_").replace("/", "_")} lambda={node.failure_probability} dorm=1.0;"
+            if line not in lines:
+                lines.append(line)
             return
 
         child_names = " ".join(f"{child.uid.replace(".", "_").replace(" ", "_").replace("/", "_")}" for child in node.children)
-        lines.append(f"{node.uid.replace(".", "_").replace("/", "_")} {node.label} {child_names};")
+        line = f"{node.uid.replace(".", "_").replace("/", "_")} {node.label} {child_names};"
+        if line not in lines:
+            lines.append(line)
 
         for child in node.children:
             emit_node(child)
@@ -105,11 +170,11 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source)
     redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
 
-    abstractedDataframe = fdep_chains.apply(fdep_graph, axis="columns", result_type='expand')
+    abstractedDataframe = fdep_chains.apply(new_fdep_graph, axis="columns", result_type='expand')
 
     fdep_dag = DAG("Functional Chains")
     def parse_chain_dag_partial(row):
-        return parse_chain_dag(fdep_dag, row)
+        return new_parse_chain_dag(fdep_dag, row)
 
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
@@ -120,7 +185,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     ## REDUNDANCY ##
     ################
 
-    redundancy_df = redundancies.apply(redundancy_graph, axis="columns", result_type='expand')
+    redundancy_df = redundancies.apply(new_redundancy_graph, axis="columns", result_type='expand')
 
     redundancy_dag = DAG("Redundancy")
     def parse_redundancy_dag_partial(row):
@@ -168,7 +233,3 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
             f.write(ft_galileo)
 
         print(f"Galileo file written to {galileo_path}")
-
-        # todo: find accompanying pbfl file
-
-        # todo: output collated BFL file

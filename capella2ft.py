@@ -3,8 +3,8 @@ from adapters import capella_import
 from synthesis import synthesize_fault_tree
 import pathlib
 
-ENDPOINT = "http://localhost:7200/repositories/rams_ontology"
-ONTOLOGY_PREFIX = "http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/rams_ontology/"
+ENDPOINT = "http://localhost:7200/repositories/trash"
+ONTOLOGY_PREFIX = "http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/"
 
 def run():
 
