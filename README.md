@@ -63,8 +63,9 @@ In this project, we introduce the Partial BFL (PBFL) file type. It's effectively
 With PBFL, we can simply write queries in BFL syntax that are independent of any specific FT. This works, because we might not know the *structure* of the FT, but we know the *elements* since they are generated from the Capella elements.
 
 An example PBFL file may have the following content:
-> `\forall Convert-Energy-Internal => Drive-Crankshaft-TLE;`
-> `\exists(Drive-Crankshaft-TLE && \vot[<2](Drive-Crankshaft-Internal, Provide-Sparks-Internal , Convert-Energy-Internal));`
+> \forall Convert-Energy-Internal => Drive-Crankshaft-TLE;
+> 
+> \exists(Drive-Crankshaft-TLE && \vot[<2](Drive-Crankshaft-Internal, Provide-Sparks-Internal , Convert-Energy-Internal));
 
 Each line in a PBFL file, ending with a semi-colon, is a query.
 
