@@ -81,7 +81,7 @@ package FuelSystem {
 			connection 'Wire1' connect 'Energy converter'.'Convert Energy' to FuelPump.'Receive power';
 			connection 'Wire2' connect 'Energy converter backup'.'Convert Energy' to FuelInjector.'Receive power';
 			connection 'Wire3' connect 'Energy converter'.'Convert Energy' to FuelInjector.'Receive power';
-			connection 'Wire2' connect 'Energy converter backup'.'Convert Energy' toFuelPump.'Receive power';
+			connection 'Wire4' connect 'Energy converter backup'.'Convert Energy' to FuelPump.'Receive power';
 		}
 	}
 }
