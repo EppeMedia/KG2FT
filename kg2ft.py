@@ -9,7 +9,7 @@ def run():
 
     endpoint = sys.argv[1]
     PREFIX = sys.argv[2]
-    UUID = sys.argv[3]
+    UUID = sys.argv[3] if len(sys.argv) > 3 else None
 
     synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID)
 

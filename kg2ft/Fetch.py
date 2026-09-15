@@ -2,6 +2,9 @@ import requests
 from io import StringIO
 import pandas as pd
 
+def sparql_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
 NEW_FETCH = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
@@ -201,7 +204,7 @@ def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None) -> pd.Data
 
     # Select only facts from the specified source
     query_ = NEW_FETCH.replace("%1", prefix)
-    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{source}\\"".')
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {
         "query": query,
@@ -217,7 +220,7 @@ def fetch_redundancies(endpoint: str, prefix: str, source: str = None) -> pd.Dat
 
     # Select only facts from the specified source
     query_ = NEW_REDUNDANCY.replace("%1", prefix)
-    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{source}\\"".')
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {
         "query": query,

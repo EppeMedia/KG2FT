@@ -13,6 +13,10 @@ def name_to_uri(prefix: str, name: str) -> URIRef:
     # wrap in URI
     return URIRef(f"{prefix}{clean_name}")
 
+def sparql_escape(text: str) -> str:
+
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
 def get_failure_probability(function):
     failure_probability = 0.0
     for property_value in function.applied_property_values:
@@ -41,6 +45,10 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     exchanges = set() # with the structure ( (component, production), item, (component, consumption) )
 
     parthood = set()
+
+
+    all_exchanges = model.search("FunctionalExchange")
+    print(f"\n--- Found {len(all_exchanges)} functional exchanges in model ---")
 
     # Get all components
     components = la.all_components
@@ -89,6 +97,8 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         source = (to_uri(source_function.owner.name), to_uri(source_function.name), get_failure_probability(source_function))
                         target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
                         exchanges.add((source, to_uri(item.name), target))
+
+
 
 
     g = Graph()
@@ -207,10 +217,12 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     if overwrite:
         # delete old facts from this source
         print(f"Overwriting all facts from source {model_path}...")
+
+        safe_source_literal = sparql_escape(f'"{model_path}"')
         delete_query = f"""
             PREFIX : <http://{prefix}>
             DELETE WHERE {{
-                ?o :fromSource "{model_path}".
+                ?o :fromSource "{safe_source_literal}".
                 ?o :isDiscardable true.
                 ?o ?p ?s.
                 ?c ?q ?o.
@@ -238,19 +250,38 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         print(response.text)
         response.raise_for_status()
 
-    # Serialize the graph to N-Triples (SPARQL-safe)
-    triples = g.serialize(format="nt")
-    if isinstance(triples, bytes):
-        triples = triples.decode("utf-8")
+    # Serialize the graph to N-Triples (SPARQL-safe), then upload in batches
+    # so a single POST never grows large enough to hit the server's
+    # maxPostSize connector limit (this is what caused the earlier
+    # "Parameters were not parsed because the size of the posted data was
+    # too big" 500 error - it's a Tomcat/GraphDB transport limit, not a
+    # data problem).
+    all_triples = list(g)
+    BATCH_SIZE = 500  # triples per INSERT DATA request
 
-    # Construct the SPARQL INSERT DATA query
-    sparql_query = f"""
-        INSERT DATA {{
-        {triples}
-        }}
-    """
-    response = requests.post(url, data={'update': sparql_query}, headers=headers)
+    print(f"\nUploading {len(all_triples)} triples in batches of {BATCH_SIZE}...")
 
-    # Output response
-    print("Response status:", response.status_code)
-    response.raise_for_status()
+    for batch_start in range(0, len(all_triples), BATCH_SIZE):
+        batch = all_triples[batch_start:batch_start + BATCH_SIZE]
+
+        batch_graph = Graph()
+        for triple in batch:
+            batch_graph.add(triple)
+
+        batch_triples_text = batch_graph.serialize(format="nt")
+        if isinstance(batch_triples_text, bytes):
+            batch_triples_text = batch_triples_text.decode("utf-8")
+
+        sparql_query = f"""
+            INSERT DATA {{
+            {batch_triples_text}
+            }}
+        """
+        response = requests.post(url, data={'update': sparql_query}, headers=headers)
+
+        batch_num = batch_start // BATCH_SIZE + 1
+        total_batches = (len(all_triples) + BATCH_SIZE - 1) // BATCH_SIZE
+        print(f"Batch {batch_num}/{total_batches} response status:", response.status_code)
+        response.raise_for_status()
+
+    print("Upload complete.")

@@ -1,7 +1,13 @@
 from typing import Optional
 import graphviz
+import pathlib
 
 from kg2ft.Utils import trim_label
+
+
+_IMG_DIR = pathlib.Path(__file__).resolve().parent.parent / "img"
+OR_GATE_ICON = str(_IMG_DIR / "or_gate.svg")
+AND_GATE_ICON = str(_IMG_DIR / "and_gate.svg")
 
 
 class Node:
@@ -98,12 +104,12 @@ class GateNode(Node):
 class ORNode(GateNode):
 
     def __init__(self, uid: str, label: str, children = None, parent = None):
-        super().__init__(uid, "or", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/or_gate.svg', children, parent, label)
+        super().__init__(uid, "or", OR_GATE_ICON, children, parent, label)
 
 class ANDNode(GateNode):
 
     def __init__(self, uid, label, children = None, parent = None):
-        super().__init__(uid, "and", '/Users/m.a.ntagengerwa/repos/zorro-knowledge-graph-to-fault-trees/img/and_gate.svg', children, parent, label)
+        super().__init__(uid, "and", AND_GATE_ICON, children, parent, label)
 
 class BasicEventNode(Node):
 
