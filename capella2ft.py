@@ -3,13 +3,13 @@ from adapters import capella_import
 from synthesis import synthesize_fault_tree
 import pathlib
 
-ENDPOINT = "http://localhost:7200/repositories/trash"
-ONTOLOGY_PREFIX = "http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/"
+ENDPOINT = "http://localhost:7200/repositories/kg2ft"
+ONTOLOGY_PREFIX = "http://www.semanticweb.org/user1/ontologies/2026/0/kg2ft/"
 
 def run():
 
-    if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [aird_path] [pbfl_file_paths...]. Please specify a file path to the Capella model and the PBFL files you wish to generate an FTA for. Exiting.")
+    if len(sys.argv) < 2:
+        print(f"Usage: {sys.argv[0]} [aird_path] [pbfl_file_paths...] (pbfl files are optional). Please specify a file path to the Capella model. Exiting.")
         exit()
 
     print(sys.argv)
@@ -32,6 +32,13 @@ def run():
     # upload the model
     capella_import.upload(model_path, ENDPOINT, ONTOLOGY_PREFIX, overwrite=True)
 
+    if not pbfl_paths:
+
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path)
+        print(f"Fault tree(s) written under {working_dir}/out/ as .galileo files. "
+              f"No .pbfl files were given, so no .bfl query files were produced.")
+        return
+
     for i in range(0, len(pbfl_paths)):
 
         pbfl_path = pbfl_paths[i]
@@ -39,8 +46,8 @@ def run():
 
         synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path)
 
-        # for each TLE, construct a BFL file from the generated Galileo file and the partial-BFL file
         galileo_file_path = f"out/{tle_uid}.galileo"
+        print(f"Wrote fault tree to {working_dir}/{galileo_file_path}")
 
         galileo_file_contents = []
         pbfl_file_contents = []
@@ -51,7 +58,6 @@ def run():
         with open(pbfl_path, "r") as f:
             pbfl_file_contents = f.readlines()
 
-        # TODO: concatenate and write
         with open(f"out/{tle_uid}.bfl", "w") as f:
             f.writelines(galileo_file_contents)
             f.write("\r\n---\r\n")
