@@ -220,7 +220,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
 
     for top in tops:
 
-        ft = FaultTree(f'{top.uri}')
+        ft = FaultTree(trim_label(f'{top.uri}'))
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [])
         ft.render('out/')
 

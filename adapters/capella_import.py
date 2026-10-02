@@ -52,9 +52,9 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
     # Get all components
     components = la.all_components
-    print("\n--- Components ---")
+    #print("\n--- Components ---")
     for comp in components:
-        print(f"Component: {comp.name}")
+        #print(f"Component: {comp.name}")
 
         comps.add(to_uri(comp.name))
 
@@ -64,13 +64,13 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
             parthood.add((to_uri(child.name), to_uri(comp.name)))
 
         for f in alloc_funcs:
-            print(f"\tAllocated function: {f.name}")
+            #print(f"\tAllocated function: {f.name}")
 
             for i in f.inputs:
-                print(f"\t\tinput: {i.name}")
+                #print(f"\t\tinput: {i.name}")
                 for exchange in i.exchanges:
                     for item in exchange.exchange_items:
-                        print(f"\t\t\titem: {item.name}")
+                        #print(f"\t\t\titem: {item.name}")
                         consumes.add((to_uri(comp.name),
                                       to_uri(f.name),
                                       to_uri(item.name)))
@@ -83,10 +83,10 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         exchanges.add((source, to_uri(item.name), target))
 
             for o in f.outputs:
-                print(f"\t\toutput: {o.name}")
+                #print(f"\t\toutput: {o.name}")
                 for exchange in o.exchanges:
                     for item in exchange.exchange_items:
-                        print(f"\t\t\titem: {item.name}")
+                        #print(f"\t\t\titem: {item.name}")
                         produces.add((to_uri(comp.name),
                                       to_uri(f.name),
                                       to_uri(item.name)))
@@ -252,10 +252,8 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
     # Serialize the graph to N-Triples (SPARQL-safe), then upload in batches
     # so a single POST never grows large enough to hit the server's
-    # maxPostSize connector limit (this is what caused the earlier
-    # "Parameters were not parsed because the size of the posted data was
-    # too big" 500 error - it's a Tomcat/GraphDB transport limit, not a
-    # data problem).
+    # maxPostSize connector limit 
+
     all_triples = list(g)
     BATCH_SIZE = 500  # triples per INSERT DATA request
 
