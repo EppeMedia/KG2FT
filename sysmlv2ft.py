@@ -3,44 +3,54 @@ from adapters import sysmlv2_import
 from synthesis import synthesize_fault_tree
 import pathlib
 
-ENDPOINT = "http://localhost:7200/repositories/trash"
-ONTOLOGY_PREFIX = "http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/"
+# Point these at your own GraphDB repository
+ENDPOINT = "http://localhost:7200/repositories/kg2ft"
+ONTOLOGY_PREFIX = "http://www.semanticweb.org/erfan/ontologies2/2026/0/kg2ft/"
+
 
 def run():
 
-    if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [kerml_path] [pbfl_file_paths...]. Please specify a file path to the SysMLv2 (KerML) model and the PBFL files you wish to generate an FTA for. Exiting.")
+    if len(sys.argv) < 2:
+        print(f"Usage: {sys.argv[0]} [root_sysml_path] [pbfl_file_paths...] "
+              f"(pbfl files are optional). Please specify a file path to the "
+              f"root .sysml file (the one that imports the other module "
+              f"packages, e.g. 07_TrainingFactory.sysml). Exiting.")
         exit()
 
     print(sys.argv)
 
     working_dir = pathlib.Path().resolve()
+    out_dir = working_dir / "out"
+    out_dir.mkdir(exist_ok=True)
     model_path = sys.argv[1]
 
-    print("Using model path:", model_path)
+    print("Using root SysML v2 file:", model_path)
 
     pbfl_paths = []
     tle_uids = []
     for i in range(2, len(sys.argv)):
-
         pbfl_path = sys.argv[i]
         pbfl_paths.append(pbfl_path)
-
-        tle_uid = f"{pbfl_path.split('/')[-1].split('.pbfl')[0]}"
+        tle_uid = pathlib.Path(pbfl_path).stem
         tle_uids.append(tle_uid)
 
-    # upload the model
+
     sysmlv2_import.upload(model_path, ENDPOINT, ONTOLOGY_PREFIX, overwrite=True)
 
-    for i in range(0, len(pbfl_paths)):
+    if not pbfl_paths:
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path)
+        print(f"Fault tree(s) written under {out_dir} as .galileo files. "
+              f"No .pbfl files were given, so no .bfl query files were produced.")
+        return
 
+    for i in range(0, len(pbfl_paths)):
         pbfl_path = pbfl_paths[i]
         tle_uid = tle_uids[i]
 
         synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path)
 
-        # for each TLE, construct a BFL file from the generated Galileo file and the partial-BFL file
-        galileo_file_path = f"out/{tle_uid}.galileo"
+        galileo_file_path = out_dir / f"{tle_uid}.galileo"
+        print(f"Wrote fault tree to {galileo_file_path}")
 
         galileo_file_contents = []
         pbfl_file_contents = []
@@ -51,11 +61,13 @@ def run():
         with open(pbfl_path, "r") as f:
             pbfl_file_contents = f.readlines()
 
-        with open(f"out/{tle_uid}.bfl", "w") as f:
+        bfl_file_path = out_dir / f"{tle_uid}.bfl"
+        with open(bfl_file_path, "w") as f:
             f.writelines(galileo_file_contents)
             f.write("\r\n---\r\n")
             f.writelines(pbfl_file_contents)
-            print(f"Wrote BFL file to {working_dir}/out/{tle_uid}.bfl")
+            print(f"Wrote BFL file to {bfl_file_path}")
+
 
 if __name__ == "__main__":
     run()
