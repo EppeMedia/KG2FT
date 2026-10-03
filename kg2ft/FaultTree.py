@@ -124,7 +124,8 @@ class BasicEventNode(Node):
         raise Exception("Cannot add children to a basic event node!")
 
     def get_pretty_name(self) -> str:
-        return f"{self.label} (e={self.failure_probability})"
+        separator = "\\n" if "\\n" in self.label else " "
+        return f"{self.label}{separator}(e={self.failure_probability})"
 
 class ExternalTreeNode(BasicEventNode):
 

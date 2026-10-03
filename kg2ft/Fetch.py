@@ -9,7 +9,7 @@ NEW_FETCH = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
 
-SELECT ?r ?gamma ?g ?h ?k ?f ?alpha ?fFail ?gFail
+SELECT ?r ?gamma ?g ?h ?k ?f ?alpha ?fFail ?gFail%3
 
 WHERE {{
   
@@ -47,6 +47,7 @@ WHERE {{
   ?outputinterface :component ?gamma.
   ?outputinterface :channel_capabilities ?h.
   ?outputinterface :component_capabilities ?g.
+%4
 }}
 """
 
@@ -200,10 +201,18 @@ WHERE {{
 }}
 """
 
-def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
+CHANNEL_SELECT = " ?c ?hFail ?kFail"
+CHANNEL_OPTIONAL = """
+
+  OPTIONAL { ?h :failureProbability ?hFail. }
+  OPTIONAL { ?k :failureProbability ?kFail. }"""
+
+def fetch_fdep_chains(endpoint: str, prefix: str, source: str = None, include_channels: bool = False) -> pd.DataFrame:
 
     # Select only facts from the specified source
     query_ = NEW_FETCH.replace("%1", prefix)
+    query_ = query_.replace("%3", CHANNEL_SELECT if include_channels else "")
+    query_ = query_.replace("%4", CHANNEL_OPTIONAL if include_channels else "")
     query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {

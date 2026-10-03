@@ -1,17 +1,20 @@
 import sys
 from synthesis import synthesize_fault_tree
+from kg2ft.Utils import pop_flag
 
 def run():
 
+    include_channels = pop_flag(sys.argv, "--channels")
+
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Exiting...")
+        print(f"Usage: {sys.argv[0]} [--channels] [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Exiting...")
         exit()
 
     endpoint = sys.argv[1]
     PREFIX = sys.argv[2]
-    UUID = sys.argv[3] if len(sys.argv) > 3 else None
+    UUID = sys.argv[3]
 
-    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID)
+    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID, None, include_channels)
 
 if __name__ == "__main__":
     run()

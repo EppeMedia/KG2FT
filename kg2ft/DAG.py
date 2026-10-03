@@ -84,6 +84,18 @@ class DAG:
             be_failure_probability = node.node_attributes['failure_probability']
         BasicEventNode(be_uid, be_label, parent=or_gate, failure_probability=be_failure_probability)
 
+        # channel failures on the supply path into this node
+        if edge_attributes is not None:
+            for channel in edge_attributes.get("channels", {}).values():
+                for side in ("input", "output"):
+                    cap_uri = channel[f"{side}_capability"]
+                    # only to make it more readable
+                    cap_label = (f'Channel {side} failure\\n'
+                                 f'{trim_label(channel["resource"])}\\n'
+                                 f'{trim_label(channel["producer"])} \u2192 {trim_label(channel["consumer"])}')
+                    BasicEventNode(f'{cap_uri}-internal', cap_label,
+                                   parent=or_gate, failure_probability=channel[f"{side}_failure_probability"])
+
         if node not in self.edges:
             path.remove(node)  # works, but shows a DAG structure in the tree. Not very readable.
             return

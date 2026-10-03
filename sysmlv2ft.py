@@ -1,17 +1,20 @@
 import sys
 from adapters import sysmlv2_import
 from synthesis import synthesize_fault_tree
+from kg2ft.Utils import pop_flag
 import pathlib
 
-# Point these at your own GraphDB repository
+# Point these at your own GraphDB repository, same as capella2ft.py.
 ENDPOINT = "http://localhost:7200/repositories/kg2ft"
 ONTOLOGY_PREFIX = "http://www.semanticweb.org/erfan/ontologies2/2026/0/kg2ft/"
 
 
 def run():
 
+    include_channels = pop_flag(sys.argv, "--channels")
+
     if len(sys.argv) < 2:
-        print(f"Usage: {sys.argv[0]} [root_sysml_path] [pbfl_file_paths...] "
+        print(f"Usage: {sys.argv[0]} [--channels] [root_sysml_path] [pbfl_file_paths...] "
               f"(pbfl files are optional). Please specify a file path to the "
               f"root .sysml file (the one that imports the other module "
               f"packages, e.g. 07_TrainingFactory.sysml). Exiting.")
@@ -38,7 +41,7 @@ def run():
     sysmlv2_import.upload(model_path, ENDPOINT, ONTOLOGY_PREFIX, overwrite=True)
 
     if not pbfl_paths:
-        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path)
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path, include_channels)
         print(f"Fault tree(s) written under {out_dir} as .galileo files. "
               f"No .pbfl files were given, so no .bfl query files were produced.")
         return
@@ -47,7 +50,7 @@ def run():
         pbfl_path = pbfl_paths[i]
         tle_uid = tle_uids[i]
 
-        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path)
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path, include_channels)
 
         galileo_file_path = out_dir / f"{tle_uid}.galileo"
         print(f"Wrote fault tree to {galileo_file_path}")

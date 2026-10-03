@@ -1,15 +1,19 @@
 import sys
 from adapters import capella_import
 from synthesis import synthesize_fault_tree
+from kg2ft.Utils import pop_flag
 import pathlib
 
 ENDPOINT = "http://localhost:7200/repositories/kg2ft"
-ONTOLOGY_PREFIX = "http://www.semanticweb.org/user1/ontologies/2026/0/kg2ft/"
+ONTOLOGY_PREFIX = "http://www.semanticweb.org/erfan/ontologies/2026/0/kg2ft/"
 
 def run():
 
+    # channels as basic events
+    include_channels = pop_flag(sys.argv, "--channels")
+
     if len(sys.argv) < 2:
-        print(f"Usage: {sys.argv[0]} [aird_path] [pbfl_file_paths...] (pbfl files are optional). Please specify a file path to the Capella model. Exiting.")
+        print(f"Usage: {sys.argv[0]} [--channels] [aird_path] [pbfl_file_paths...] (pbfl files are optional). Please specify a file path to the Capella model. Use --channels to add channel failures as basic events. Exiting.")
         exit()
 
     print(sys.argv)
@@ -34,7 +38,7 @@ def run():
 
     if not pbfl_paths:
 
-        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path)
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, None, model_path, include_channels)
         print(f"Fault tree(s) written under {working_dir}/out/ as .galileo files. "
               f"No .pbfl files were given, so no .bfl query files were produced.")
         return
@@ -44,7 +48,7 @@ def run():
         pbfl_path = pbfl_paths[i]
         tle_uid = tle_uids[i]
 
-        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path)
+        synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path, include_channels)
 
         galileo_file_path = f"out/{tle_uid}.galileo"
         print(f"Wrote fault tree to {working_dir}/{galileo_file_path}")

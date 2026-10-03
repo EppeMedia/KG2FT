@@ -2,6 +2,10 @@ from kg2ft.DAG import DAG, Node
 from kg2ft.FaultTree import FaultTree, BasicEventNode
 from kg2ft import Fetch
 from kg2ft.Utils import trim_label
+import pandas as pd
+
+def _prob(value) -> float:
+    return 0.0 if pd.isna(value) else float(value)
 
 
 # Transforms the subject/object relationship "subject supplies resource to object" to "object is dependent on subject for resource".
@@ -17,7 +21,7 @@ def fdep_graph(row):
             # "system": system_uri}
 
 
-def new_fdep_graph(row):
+def new_fdep_graph(row, include_channels: bool = False):
     f = row["f"]
     fFail = row["fFail"]
     k = row["k"]
@@ -26,11 +30,20 @@ def new_fdep_graph(row):
     gFail = row["gFail"]
     r = row["r"]
 
-    return {"subject": f,
-            "subject_fail": fFail,
-            "resource": r,
-            "object": g,
-            "object_fail": gFail}
+    result = {"subject": f,
+              "subject_fail": fFail,
+              "resource": r,
+              "object": g,
+              "object_fail": gFail}
+
+    if include_channels:
+        result.update({"channel": row["c"],
+                       "channel_in": h, # channel input side
+                       "channel_in_fail": _prob(row["hFail"]),
+                       "channel_out": k, # channel output side
+                       "channel_out_fail": _prob(row["kFail"])})
+
+    return result
 
 def parse_chain_dag(dag: DAG, row) -> None:
 
@@ -50,7 +63,7 @@ def parse_chain_dag(dag: DAG, row) -> None:
         label = ','.join(resource_set)
         dag.edges[(subject, object)]["label"] = label
 
-def new_parse_chain_dag(dag: DAG, row) -> None:
+def new_parse_chain_dag(dag: DAG, row, include_channels: bool = False) -> None:
 
     subject_failure_probability = row["subject_fail"]
     subject = Node(row["subject"], {
@@ -66,17 +79,44 @@ def new_parse_chain_dag(dag: DAG, row) -> None:
 
     resource_uri = row["resource"]
 
-    if (subject, object) not in dag.edges:
+    if not include_channels: # when channels are not basic events
 
-        dag.add_edge(subject, object, {"label": trim_label(resource_uri), "resources": {resource_uri}})
+        if (subject, object) not in dag.edges:
+
+            dag.add_edge(subject, object, {"label": trim_label(resource_uri), "resources": {resource_uri}})
+
+        else:
+
+            # we only extend the resource set
+            resource_set = dag.edges[(subject, object)]["resources"]
+            resource_set.add(resource_uri)
+            label = ','.join(resource_set)
+            dag.edges[(subject, object)]["label"] = label
+
+        return
+
+    channel = {
+        "resource": resource_uri,
+        "producer": row["object"],   
+        "consumer": row["subject"],
+        "input_capability": row["channel_in"],
+        "input_failure_probability": row["channel_in_fail"],
+        "output_capability": row["channel_out"],
+        "output_failure_probability": row["channel_out_fail"],
+    }
+
+    if (subject, object) not in dag.edge_attributes:
+
+        dag.add_edge(subject, object, {"label": trim_label(resource_uri),
+                                       "resources": {resource_uri},
+                                       "channels": {row["channel"]: channel}})
 
     else:
 
-        # we only extend the resource set
-        resource_set = dag.edges[(subject, object)]["resources"]
-        resource_set.add(resource_uri)
-        label = ','.join(resource_set)
-        dag.edges[(subject, object)]["label"] = label
+        edge_attributes = dag.edge_attributes[(subject, object)]
+        edge_attributes["resources"].add(resource_uri)
+        edge_attributes["label"] = ','.join(edge_attributes["resources"])
+        edge_attributes.setdefault("channels", {})[row["channel"]] = channel
 
 def redundancy_graph(row):
 
@@ -165,16 +205,16 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None):
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False):
 
-    fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source)
+    fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
     redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
 
-    abstractedDataframe = fdep_chains.apply(new_fdep_graph, axis="columns", result_type='expand')
+    abstractedDataframe = fdep_chains.apply(lambda row: new_fdep_graph(row, include_channels), axis="columns", result_type='expand')
 
     fdep_dag = DAG("Functional Chains")
     def parse_chain_dag_partial(row):
-        return new_parse_chain_dag(fdep_dag, row)
+        return new_parse_chain_dag(fdep_dag, row, include_channels)
 
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
