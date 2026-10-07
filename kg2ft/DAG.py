@@ -113,6 +113,9 @@ class DAG:
                         redundancies[resource].add((node, tail))
                     else:
                         redundancies[resource] = {(node, tail)}
+                
+                if redundancy_dag.edge_attributes[(node, tail)].get("mandatory", False):
+                    self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
             else:
                 self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
 

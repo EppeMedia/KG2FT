@@ -5,16 +5,17 @@ from kg2ft.Utils import pop_flag
 def run():
 
     include_channels = pop_flag(sys.argv, "--channels")
+    ignore_mandatory = pop_flag(sys.argv, "--ignore-mandatory")
 
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [--channels] [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Exiting...")
+        print(f"Usage: {sys.argv[0]} [--channels] [--ignore-mandatory] [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Use --ignore-mandatory to ignore the Mandatory marks in the model. Exiting...")
         exit()
 
     endpoint = sys.argv[1]
     PREFIX = sys.argv[2]
     UUID = sys.argv[3]
 
-    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID, None, include_channels)
+    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID, None, include_channels, ignore_mandatory)
 
 if __name__ == "__main__":
     run()

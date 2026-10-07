@@ -178,6 +178,15 @@ def parse_redundancy_dag(dag: DAG, row) -> None:
         label = ','.join(resource_set)
         dag.edges[(sink, source2)]["label"] = label
 
+# Takes the deliveries of capabilities marked as mandatory (no backup) out of the inferred redundancy.
+def apply_mandatory(dag: DAG, row) -> None:
+
+    edge = (Node(row["f"]), Node(row["g"]))
+
+    if edge in dag.edge_attributes:
+        dag.edge_attributes[edge]["resources"].discard(row["r"])
+        dag.edge_attributes[edge]["mandatory"] = True
+
 def to_galileo(ftree: FaultTree) -> str:
 
     lines = []
@@ -205,7 +214,7 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False):
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False):
 
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
     redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
@@ -219,7 +228,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
 
-    fdep_dag.render('out/')
+    #fdep_dag.render('out/')
 
     ################
     ## REDUNDANCY ##
@@ -234,7 +243,11 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
 
-    redundancy_dag.render('out/')
+    if not ignore_mandatory:
+        for _, row in Fetch.fetch_mandatory(endpoint, prefix, source).iterrows():
+            apply_mandatory(redundancy_dag, row)
+
+    #redundancy_dag.render('out/')
 
     #################
     ## FAULT TREES ##
@@ -262,7 +275,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
 
         ft = FaultTree(trim_label(f'{top.uri}'))
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [])
-        ft.render('out/')
+        #ft.render('out/')
 
         # generate Galileo file
         ft_galileo = to_galileo(ft)
