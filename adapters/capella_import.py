@@ -54,6 +54,8 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
     mandatory = set() # capabilities that must happen: what they produce has no backup
 
+    ports = dict() # (production, item, consumption) the input ports of the consumer
+
     parthood = set()
 
 
@@ -95,6 +97,9 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         if is_mandatory(source_function):
                             mandatory.add(source[1])
 
+                        port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
+                        ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
+
             for o in f.outputs:
                 #print(f"\t\toutput: {o.name}")
                 for exchange in o.exchanges:
@@ -113,6 +118,9 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
                         if is_mandatory(source_function):
                             mandatory.add(source[1])
+
+                        port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
+                        ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
 
 
 
@@ -172,6 +180,9 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         g.add((input_interface, EX.mediates, item))
         g.add((input_interface, EX.channel, channel))
         g.add((input_interface, EX.channel_capabilities, prod))
+        for port in ports[(source[1], item, target[1])]:
+            g.add((port, RDF.type, EX.Port))
+            g.add((input_interface, EX.port, port))
 
 
 
@@ -264,6 +275,18 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         """
         response = requests.post(url, data={'update': mandatory_delete}, headers=headers)
         print("Delete mandatory marks operation response status:", response.status_code)
+        response.raise_for_status()
+
+        # delete old input ports from this source
+        port_delete = f"""
+            PREFIX : <{prefix}>
+            DELETE WHERE {{
+                ?i :fromSource "{safe_source_literal}".
+                ?i :port ?p.
+            }}
+        """
+        response = requests.post(url, data={'update': port_delete}, headers=headers)
+        print("Delete input ports operation response status:", response.status_code)
         response.raise_for_status()
 
         failprobsdelete = f"""

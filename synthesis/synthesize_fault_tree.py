@@ -184,8 +184,43 @@ def apply_mandatory(dag: DAG, row) -> None:
     edge = (Node(row["f"]), Node(row["g"]))
 
     if edge in dag.edge_attributes:
-        dag.edge_attributes[edge]["resources"].discard(row["r"])
+        dag.edge_attributes[edge]["resources"] = {group for group in dag.edge_attributes[edge]["resources"]
+                                                   if (group[0] if isinstance(group, tuple) else group) != row["r"]}
         dag.edge_attributes[edge]["mandatory"] = True
+
+def parse_port_redundancy_dag(dag: DAG, deliveries: pd.DataFrame) -> None:
+
+    # producers per (consumer, resource, input port)
+    groups = dict()
+
+    for _, row in deliveries.iterrows():
+        port = (row["g"], None) if pd.isna(row["p"]) else row["p"]
+        groups.setdefault((row["f"], row["r"], port), set()).add(row["g"])
+
+    for (f, resource_uri, port), producers in groups.items():
+
+        if len(producers) < 2:
+            continue
+
+        print(f"Redundancy: {trim_label(f)} gets {trim_label(resource_uri)} on port {trim_label(port)} from {', '.join(sorted(trim_label(g) for g in producers))}")
+
+        sink = Node(f, {'label': trim_label(f)})
+
+        for g in producers:
+            source = Node(g, {'label': trim_label(g)})
+
+            if (sink, source) not in dag.edge_attributes:
+                dag.add_edge(sink, source, {"label": trim_label(resource_uri), "resources": set(), "mandatory": False})
+
+            dag.edge_attributes[(sink, source)]["resources"].add((resource_uri, port))
+
+    for (f, resource_uri, port), producers in groups.items():
+
+        if len(producers) == 1:
+            edge = (Node(f), Node(next(iter(producers))))
+
+            if edge in dag.edge_attributes:
+                dag.edge_attributes[edge]["mandatory"] = True
 
 def to_galileo(ftree: FaultTree) -> str:
 
@@ -214,10 +249,9 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False):
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False):
 
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
-    redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
 
     abstractedDataframe = fdep_chains.apply(lambda row: new_fdep_graph(row, include_channels), axis="columns", result_type='expand')
 
@@ -234,14 +268,26 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     ## REDUNDANCY ##
     ################
 
-    redundancy_df = redundancies.apply(new_redundancy_graph, axis="columns", result_type='expand')
-
     redundancy_dag = DAG("Redundancy")
-    def parse_redundancy_dag_partial(row):
-        return parse_redundancy_dag(redundancy_dag, row)
 
-    # build the DAG
-    redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
+    port_deliveries = None if ignore_ports else Fetch.fetch_port_deliveries(endpoint, prefix, source)
+
+    if port_deliveries is not None and port_deliveries["p"].notna().any():
+        # redundancy from the input ports
+        parse_port_redundancy_dag(redundancy_dag, port_deliveries)
+
+    else: # redundancy only from the resource type
+        if not ignore_ports:
+            print("No input ports found in the knowledge graph: redundancy is inferred from the resource type.")
+
+        redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
+        redundancy_df = redundancies.apply(new_redundancy_graph, axis="columns", result_type='expand')
+
+        def parse_redundancy_dag_partial(row):
+            return parse_redundancy_dag(redundancy_dag, row)
+
+        # build the DAG
+        redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
 
     if not ignore_mandatory:
         for _, row in Fetch.fetch_mandatory(endpoint, prefix, source).iterrows():

@@ -227,6 +227,32 @@ WHERE {{
 }}
 """
 
+PORT_DELIVERIES = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <%1>
+
+SELECT DISTINCT ?f ?g ?r ?p
+
+WHERE {{
+
+  %2
+
+  ?inputinterface rdf:type :InputInterface.
+  ?inputinterface :component ?alpha.
+  ?inputinterface :component_capabilities ?f.
+  ?inputinterface :channel ?c.
+
+  ?c rdf:type :Channel.
+  ?c :accommodates ?r.
+
+  ?outputinterface rdf:type :OutputInterface.
+  ?outputinterface :channel ?c.
+  ?outputinterface :component_capabilities ?g.
+
+  OPTIONAL {{ ?inputinterface :port ?p. }}
+}}
+"""
+
 CHANNEL_SELECT = " ?c ?hFail ?kFail"
 CHANNEL_OPTIONAL = """
 
@@ -272,6 +298,23 @@ def fetch_mandatory(endpoint: str, prefix: str, source: str = None) -> pd.DataFr
 
     # Select only facts from the specified source
     query_ = MANDATORY_QUERY.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
+
+    params = {
+        "query": query,
+    }
+
+    res = requests.post(endpoint, params)
+
+    response_csv = res.text.replace('http://', '')
+
+    return pd.read_csv(StringIO(response_csv))
+
+# Every delivery of resource r from producer g to consumer f, with the input port p of f on which it arrives.
+def fetch_port_deliveries(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
+
+    # Select only facts from the specified source
+    query_ = PORT_DELIVERIES.replace("%1", prefix)
     query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {

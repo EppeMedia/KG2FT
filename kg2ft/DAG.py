@@ -125,8 +125,10 @@ class DAG:
         #         self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
 
         for resource in redundancies:
-            # construct an AND gate for the resource redundancy relations
-            and_gate = ANDNode(f"{or_gate.uid}-redundancy-{resource}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource)}", parent=or_gate)
+            # construct an AND gate for the resource redundancy relations the key is a resource, or a (resource, port) pair
+            resource_uri, port = resource if isinstance(resource, tuple) else (resource, None)
+            redundancy_uid = resource_uri if port is None else f"{resource_uri}-{trim_label(port)}"
+            and_gate = ANDNode(f"{or_gate.uid}-redundancy-{redundancy_uid}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource_uri)}", parent=or_gate)
 
             for (_, tail) in redundancies[resource]:
                 self.buildFT(and_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])

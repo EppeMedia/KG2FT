@@ -6,16 +6,17 @@ def run():
 
     include_channels = pop_flag(sys.argv, "--channels")
     ignore_mandatory = pop_flag(sys.argv, "--ignore-mandatory")
+    ignore_ports = pop_flag(sys.argv, "--ignore-ports")
 
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [--channels] [--ignore-mandatory] [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Use --ignore-mandatory to ignore the Mandatory marks in the model. Exiting...")
+        print(f"Usage: {sys.argv[0]} [--channels] [--ignore-mandatory] [--ignore-ports] [endpoint] [UUID_prefix] [?UUID]. Please specify a knowledge graph SPARQL endpoint, and a prefix for the UUIDs. You may optionally specify the UUID of a capability to generate a single fault tree for. Use --ignore-mandatory to ignore the Mandatory marks in the model. Use --ignore-ports to ignore the input ports and infer redundancy from the resource type. Exiting...")
         exit()
 
     endpoint = sys.argv[1]
     PREFIX = sys.argv[2]
     UUID = sys.argv[3]
 
-    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID, None, include_channels, ignore_mandatory)
+    synthesize_fault_tree.synthesize(endpoint, PREFIX, UUID, None, include_channels, ignore_mandatory, ignore_ports=ignore_ports)
 
 if __name__ == "__main__":
     run()
