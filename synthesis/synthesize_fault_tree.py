@@ -249,7 +249,7 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False):
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False, compact: bool = False):
 
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
 
@@ -262,7 +262,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
 
-    #fdep_dag.render('out/')
+    fdep_dag.render('out/')
 
     ################
     ## REDUNDANCY ##
@@ -293,7 +293,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
         for _, row in Fetch.fetch_mandatory(endpoint, prefix, source).iterrows():
             apply_mandatory(redundancy_dag, row)
 
-    #redundancy_dag.render('out/')
+    redundancy_dag.render('out/')
 
     #################
     ## FAULT TREES ##
@@ -320,8 +320,8 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     for top in tops:
 
         ft = FaultTree(trim_label(f'{top.uri}'))
-        fdep_dag.buildFT(ft.root, top, redundancy_dag, [])
-        #ft.render('out/')
+        fdep_dag.buildFT(ft.root, top, redundancy_dag, [], shared={"gates": {}, "reachable": {}} if compact else None)
+        ft.render('out/')
 
         # generate Galileo file
         ft_galileo = to_galileo(ft)

@@ -56,8 +56,23 @@ class DAG:
 
         return None
 
+    # Returns the set of nodes that can be reached from the given node
+    def findReachable(self, node: Node) -> { Node }:
+
+        reachable = set()
+        stack = [node]
+
+        while stack:
+            for tail in self.edges.get(stack.pop(), ()):
+                if tail not in reachable:
+                    reachable.add(tail)
+                    stack.append(tail)
+
+        return reachable
+
     # recursively build the FT
-    def buildFT(self, parent: FTNode, node: Node, redundancy_dag: "DAG", path: [Node], edge_attributes: dict = None):
+    # shared: pass {"gates": {}, "reachable": {}} to build every repeated subtree only once (compact mode)
+    def buildFT(self, parent: FTNode, node: Node, redundancy_dag: "DAG", path: [Node], edge_attributes: dict = None, shared: dict = None):
 
         # check for cycles
         if node in path:
@@ -68,6 +83,15 @@ class DAG:
             ExternalTreeNode(be_uid, be_label, parent=parent)
             return
 
+        # compact mode
+        if shared is not None:
+            if node not in shared["reachable"]:
+                shared["reachable"][node] = self.findReachable(node)
+            shared_key = (node, path[-1] if path else None, frozenset(shared["reachable"][node].intersection(path)))
+            if shared_key in shared["gates"]:
+                parent.addChild(shared["gates"][shared_key])
+                return
+
         path.append(node)
 
         # if node in self.edges:
@@ -75,7 +99,10 @@ class DAG:
         # generate OR gate
         parent_uri = f"-{parent.getUID()}" if parent is not None else ""
         or_gate_label = f"{trim_label(node.uri)} fails to produce {edge_attributes["label"]}" if edge_attributes is not None else f"{trim_label(node.uri)} fails"
-        or_gate = ORNode(f"{node.uri}{parent_uri}", or_gate_label, parent=parent)
+        or_gate_uid = f"{node.uri}{parent_uri}" if shared is None else f"{node.uri}-shared-{len(shared['gates'])}"
+        or_gate = ORNode(or_gate_uid, or_gate_label, parent=parent)
+        if shared is not None:
+            shared["gates"][shared_key] = or_gate
 
         be_uid = f'{node.uri}-internal'
         be_label = f'{trim_label(node.uri)}-Internal' # todo: would be great to have access to the function's owning component for the label here
@@ -115,14 +142,14 @@ class DAG:
                         redundancies[resource] = {(node, tail)}
                 
                 if redundancy_dag.edge_attributes[(node, tail)].get("mandatory", False):
-                    self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
+                    self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)], shared)
             else:
-                self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
+                self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)], shared)
 
         # if len(redundancies) == 0:
         #     # no redundancy relations for this node
         #     for tail in tails:
-        #         self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
+        #         self.buildFT(or_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)], shared)
 
         for resource in redundancies:
             # construct an AND gate for the resource redundancy relations the key is a resource, or a (resource, port) pair
@@ -131,7 +158,7 @@ class DAG:
             and_gate = ANDNode(f"{or_gate.uid}-redundancy-{redundancy_uid}", f"Failure to provide {trim_label(node.uri)} with {trim_label(resource_uri)}", parent=or_gate)
 
             for (_, tail) in redundancies[resource]:
-                self.buildFT(and_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)])
+                self.buildFT(and_gate, tail, redundancy_dag, path, self.edge_attributes[(node, tail)], shared)
 
         # else:
         #
