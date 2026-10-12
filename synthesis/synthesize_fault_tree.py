@@ -202,7 +202,7 @@ def parse_port_redundancy_dag(dag: DAG, deliveries: pd.DataFrame) -> None:
         if len(producers) < 2:
             continue
 
-        print(f"Redundancy: {trim_label(f)} gets {trim_label(resource_uri)} on port {trim_label(port)} from {', '.join(sorted(trim_label(g) for g in producers))}")
+        #print(f"Redundancy: {trim_label(f)} gets {trim_label(resource_uri)} on port {trim_label(port)} from {', '.join(sorted(trim_label(g) for g in producers))}")
 
         sink = Node(f, {'label': trim_label(f)})
 
@@ -221,6 +221,16 @@ def parse_port_redundancy_dag(dag: DAG, deliveries: pd.DataFrame) -> None:
 
             if edge in dag.edge_attributes:
                 dag.edge_attributes[edge]["mandatory"] = True
+
+# Adds "f depends on g" for a capability g that enables f. Nothing is transferred, so there is no resource and no channel.
+def parse_enables_dag(dag: DAG, row) -> None:
+
+    subject = Node(row["f"], {'label': trim_label(row["f"]), 'failure_probability': row["fFail"]})
+    object = Node(row["g"], {'label': trim_label(row["g"]), 'failure_probability': row["gFail"]})
+
+    # a capability that already supplies a resource is a dependency already
+    if (subject, object) not in dag.edge_attributes:
+        dag.add_edge(subject, object, {"label": "enables", "resources": set(), "enables": trim_label(row["f"])})
 
 def to_galileo(ftree: FaultTree) -> str:
 
@@ -262,7 +272,10 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
 
-    fdep_dag.render('out/')
+    for _, row in Fetch.fetch_enables(endpoint, prefix, source).iterrows():
+        parse_enables_dag(fdep_dag, row)
+
+    #fdep_dag.render('out/')
 
     ################
     ## REDUNDANCY ##
@@ -293,7 +306,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
         for _, row in Fetch.fetch_mandatory(endpoint, prefix, source).iterrows():
             apply_mandatory(redundancy_dag, row)
 
-    redundancy_dag.render('out/')
+    #redundancy_dag.render('out/')
 
     #################
     ## FAULT TREES ##
@@ -321,7 +334,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
 
         ft = FaultTree(trim_label(f'{top.uri}'))
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [], shared={"gates": {}, "reachable": {}} if compact else None)
-        ft.render('out/')
+        #ft.render('out/')
 
         # generate Galileo file
         ft_galileo = to_galileo(ft)

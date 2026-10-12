@@ -99,6 +99,8 @@ class DAG:
         # generate OR gate
         parent_uri = f"-{parent.getUID()}" if parent is not None else ""
         or_gate_label = f"{trim_label(node.uri)} fails to produce {edge_attributes["label"]}" if edge_attributes is not None else f"{trim_label(node.uri)} fails"
+        if edge_attributes is not None and "enables" in edge_attributes:
+            or_gate_label = f"{trim_label(node.uri)} fails to enable {edge_attributes['enables']}"
         or_gate_uid = f"{node.uri}{parent_uri}" if shared is None else f"{node.uri}-shared-{len(shared['gates'])}"
         or_gate = ORNode(or_gate_uid, or_gate_label, parent=parent)
         if shared is not None:

@@ -56,6 +56,8 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
     ports = dict() # (production, item, consumption) the input ports of the consumer
 
+    enables = set() # with the structure ( (component, enabling capability), (component, enabled capability) )
+
     parthood = set()
 
 
@@ -81,6 +83,16 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
             for i in f.inputs:
                 #print(f"\t\tinput: {i.name}")
                 for exchange in i.exchanges:
+
+                    # an exchange without an item: its source enables its target
+                    if not exchange.exchange_items:
+                        source_function = exchange.source.parent
+                        target_function = exchange.target.parent
+
+                        source = (to_uri(source_function.owner.name), to_uri(source_function.name), get_failure_probability(source_function))
+                        target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
+                        enables.add((source, target))
+
                     for item in exchange.exchange_items:
                         #print(f"\t\t\titem: {item.name}")
                         consumes.add((to_uri(comp.name),
@@ -125,6 +137,7 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
 
 
+    print(f"--- Found {len(enables)} enable relations in model: {', '.join(sorted(f'{trim_label(s[1])} -> {trim_label(t[1])}' for s, t in enables))} ---")
     print(f"--- Found {len(mandatory)} mandatory capabilities in model: {', '.join(sorted(trim_label(m) for m in mandatory))} ---")
 
     g = Graph()
@@ -209,6 +222,16 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         if source[1] in mandatory:
             g.add((source[1], EX.mandatory, Literal(True)))
 
+    # add all the enable relations
+    for source, target in enables:
+        g.add((source[1], EX.enables, target[1]))
+
+        for c in (source, target):
+            g.add((c[0], RDF.type, EX.Component))
+            g.add((c[1], RDF.type, EX.Capability))
+            g.add((c[0], EX.has, c[1]))
+            g.add((c[1], EX.failureProbability, Literal(c[2])))
+
     # add all the consumptions
     for c in consumes:
         g.add((c[0], RDF.type, EX.Component)) # probably redundant (/ duplicate)
@@ -287,6 +310,18 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         """
         response = requests.post(url, data={'update': port_delete}, headers=headers)
         print("Delete input ports operation response status:", response.status_code)
+        response.raise_for_status()
+
+        # delete old enable relations from this source
+        enables_delete = f"""
+            PREFIX : <{prefix}>
+            DELETE WHERE {{
+                ?g :fromSource "{safe_source_literal}".
+                ?g :enables ?f.
+            }}
+        """
+        response = requests.post(url, data={'update': enables_delete}, headers=headers)
+        print("Delete enable relations operation response status:", response.status_code)
         response.raise_for_status()
 
         failprobsdelete = f"""

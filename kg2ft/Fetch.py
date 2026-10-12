@@ -253,6 +253,27 @@ WHERE {{
 }}
 """
 
+ENABLES_QUERY = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <%1>
+
+SELECT DISTINCT ?f ?g ?fFail ?gFail
+
+WHERE {{
+
+  %2
+
+  ?alpha rdf:type :Component.
+  ?alpha :has ?f.
+  ?f rdf:type :Capability.
+  ?f :failureProbability ?fFail.
+
+  ?g rdf:type :Capability.
+  ?g :enables ?f.
+  ?g :failureProbability ?gFail.
+}}
+"""
+
 CHANNEL_SELECT = " ?c ?hFail ?kFail"
 CHANNEL_OPTIONAL = """
 
@@ -315,6 +336,23 @@ def fetch_port_deliveries(endpoint: str, prefix: str, source: str = None) -> pd.
 
     # Select only facts from the specified source
     query_ = PORT_DELIVERIES.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
+
+    params = {
+        "query": query,
+    }
+
+    res = requests.post(endpoint, params)
+
+    response_csv = res.text.replace('http://', '')
+
+    return pd.read_csv(StringIO(response_csv))
+
+# Every pair of a capability g that enables a capability f (f cannot be performed without g, although g sends it no resource).
+def fetch_enables(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
+
+    # Select only facts from the specified source
+    query_ = ENABLES_QUERY.replace("%1", prefix)
     query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {
