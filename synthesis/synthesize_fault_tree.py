@@ -3,6 +3,7 @@ from kg2ft.FaultTree import FaultTree, BasicEventNode
 from kg2ft import Fetch
 from kg2ft.Utils import trim_label
 import pandas as pd
+import itertools
 
 def _prob(value) -> float:
     return 0.0 if pd.isna(value) else float(value)
@@ -259,9 +260,79 @@ def to_galileo(ftree: FaultTree) -> str:
 
     return "\n".join(lines)
 
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False, compact: bool = False):
+# The mode configurations
+def mode_configurations(modes: pd.DataFrame) -> list:
 
+    regions = dict() # region -> its modes
+    for _, row in modes.drop_duplicates(["mode", "region"]).iterrows():
+        regions.setdefault(row["region"], []).append(row["mode"])
+
+    names = sorted(regions)
+    return [dict(zip(names, choice)) for choice in itertools.product(*(sorted(regions[name]) for name in names))]
+
+# An element linked to modes of a region is only active if the chosen mode of that region is one of them.
+def is_active(element, configuration: dict, element_modes: dict, region_of: dict) -> bool:
+
+    linked = element_modes.get(element, set())
+
+    for region, chosen in configuration.items():
+        linked_in_region = {mode for mode in linked if region_of[mode] == region}
+        if linked_in_region and chosen not in linked_in_region:
+            return False
+
+    return True
+
+# Keeps the rows that their elements in the given columns are all active.
+def only_active(frame: pd.DataFrame, columns: list, active) -> pd.DataFrame:
+
+    if frame is None:
+        return None
+
+    keep = [all(active(row[column]) for column in columns) for _, row in frame.iterrows()]
+    return frame[pd.Series(keep, index=frame.index, dtype=bool)]
+
+# Generates one fault tree per top event and per mode configuration, and returns the names of the trees written.
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False, compact: bool = False) -> list:
+
+    # everything is fetched once, and filtered for every mode configuration
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
+    enables = Fetch.fetch_enables(endpoint, prefix, source)
+    mandatory = None if ignore_mandatory else Fetch.fetch_mandatory(endpoint, prefix, source)
+
+    port_deliveries = None if ignore_ports else Fetch.fetch_port_deliveries(endpoint, prefix, source)
+    if port_deliveries is not None and not port_deliveries["p"].notna().any():
+        print("No input ports found in the knowledge graph: redundancy is inferred from the resource type.")
+        port_deliveries = None
+    redundancies = Fetch.fetch_redundancies(endpoint, prefix, source) if port_deliveries is None else None
+
+    modes = Fetch.fetch_modes(endpoint, prefix, source)
+    region_of = dict(zip(modes["mode"], modes["region"]))
+    element_modes = dict()
+    for _, row in modes.dropna(subset=["element"]).iterrows():
+        element_modes.setdefault(row["element"], set()).add(row["mode"])
+
+    tree_names = []
+
+    for configuration in mode_configurations(modes):
+
+        def active(element):
+            return is_active(element, configuration, element_modes, region_of)
+
+        if configuration:
+            print(f"Mode configuration: {', '.join(trim_label(configuration[region]) for region in sorted(configuration))}")
+
+        tree_names += synthesize_configuration(only_active(fdep_chains, ["f", "g", "c"], active),
+                                               only_active(enables, ["f", "g"], active),
+                                               only_active(port_deliveries, ["f", "g", "c"], active),
+                                               only_active(redundancies, ["f", "g", "m"], active),
+                                               only_active(mandatory, ["f", "g"], active),
+                                               component_uri, include_channels, compact,
+                                               "".join(f"_{trim_label(configuration[region])}" for region in sorted(configuration)))
+
+    return tree_names
+
+# Generates the fault trees of one mode configuration from the rows that are active in it.
+def synthesize_configuration(fdep_chains, enables, port_deliveries, redundancies, mandatory, component_uri, include_channels, compact, name_suffix) -> list:
 
     abstractedDataframe = fdep_chains.apply(lambda row: new_fdep_graph(row, include_channels), axis="columns", result_type='expand')
 
@@ -272,7 +343,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
 
-    for _, row in Fetch.fetch_enables(endpoint, prefix, source).iterrows():
+    for _, row in enables.iterrows():
         parse_enables_dag(fdep_dag, row)
 
     #fdep_dag.render('out/')
@@ -283,17 +354,11 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
 
     redundancy_dag = DAG("Redundancy")
 
-    port_deliveries = None if ignore_ports else Fetch.fetch_port_deliveries(endpoint, prefix, source)
-
-    if port_deliveries is not None and port_deliveries["p"].notna().any():
+    if port_deliveries is not None:
         # redundancy from the input ports
         parse_port_redundancy_dag(redundancy_dag, port_deliveries)
 
     else: # redundancy only from the resource type
-        if not ignore_ports:
-            print("No input ports found in the knowledge graph: redundancy is inferred from the resource type.")
-
-        redundancies = Fetch.fetch_redundancies(endpoint, prefix, source)
         redundancy_df = redundancies.apply(new_redundancy_graph, axis="columns", result_type='expand')
 
         def parse_redundancy_dag_partial(row):
@@ -302,8 +367,8 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
         # build the DAG
         redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
 
-    if not ignore_mandatory:
-        for _, row in Fetch.fetch_mandatory(endpoint, prefix, source).iterrows():
+    if mandatory is not None:
+        for _, row in mandatory.iterrows():
             apply_mandatory(redundancy_dag, row)
 
     #redundancy_dag.render('out/')
@@ -330,9 +395,11 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
         else:
             tops = { fdep_dag.findNode(component_uri) }
 
+    tree_names = []
+
     for top in tops:
 
-        ft = FaultTree(trim_label(f'{top.uri}'))
+        ft = FaultTree(trim_label(f'{top.uri}') + name_suffix)
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [], shared={"gates": {}, "reachable": {}} if compact else None)
         #ft.render('out/')
 
@@ -345,3 +412,6 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
             f.write(ft_galileo)
 
         print(f"Galileo file written to {galileo_path}")
+        tree_names.append(ft.name)
+
+    return tree_names

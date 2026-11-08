@@ -44,6 +44,21 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     # Logical Architecture (LA)
     la = model.la
 
+    # operating modes
+    modes = {to_uri(mode.name): to_uri(mode.parent.name) for mode in model.search("Mode") if mode.layer == la} 
+
+    def mode_uris(element) -> set:
+        return {to_uri(state.name) for state in element.available_in_states if to_uri(state.name) in modes}
+
+    # an exchange takes the modes of the functional chains it is part of
+    exchange_modes = dict() #modes
+    for chain in model.search("FunctionalChain"):
+        for exchange in chain.involved_links:
+            exchange_modes.setdefault(exchange.uuid, set()).update(mode_uris(chain))
+
+    function_modes = dict() # capability modes
+    channel_modes = dict() # production, item, and consumption modes
+
     comps = set()
     funcs = set() # component_uri, function_uri, failure_probability(literal)
 
@@ -93,6 +108,10 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
                         enables.add((source, target))
 
+                        if exchange_modes.get(exchange.uuid):
+                            print(f"Warning: '{exchange.name}' ({source_function.name} -> {target_function.name}) has no exchange item, "
+                                  f"so it is an enable relation; the modes of its functional chain are not applied to it.")
+
                     for item in exchange.exchange_items:
                         #print(f"\t\t\titem: {item.name}")
                         consumes.add((to_uri(comp.name),
@@ -111,6 +130,10 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
                         port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
                         ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
+
+                        function_modes[source[1]] = mode_uris(source_function)
+                        function_modes[target[1]] = mode_uris(target_function)
+                        channel_modes.setdefault((source[1], to_uri(item.name), target[1]), set()).update(exchange_modes.get(exchange.uuid, ()))
 
             for o in f.outputs:
                 #print(f"\t\toutput: {o.name}")
@@ -133,6 +156,10 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
                         port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
                         ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
+
+                        function_modes[source[1]] = mode_uris(source_function)
+                        function_modes[target[1]] = mode_uris(target_function)
+                        channel_modes.setdefault((source[1], to_uri(item.name), target[1]), set()).update(exchange_modes.get(exchange.uuid, ()))
 
 
 
@@ -161,6 +188,8 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         channel = to_uri(f"{comp_cap_name}_{trim_label(item)}_{trim_label(target[1])}_Channel")
         g.add((channel, RDF.type, EX.Channel))
         g.add((channel, EX.accommodates, item))
+        for mode in channel_modes[(source[1], item, target[1])]:
+            g.add((channel, EX.availableIn, mode))
         # channel cons
         cons = to_uri(f"{trim_label(channel)}_{trim_label(item)}_Cons")
         g.add((cons, RDF.type, EX.Capability))
@@ -231,6 +260,15 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
             g.add((c[1], RDF.type, EX.Capability))
             g.add((c[0], EX.has, c[1]))
             g.add((c[1], EX.failureProbability, Literal(c[2])))
+
+    # add the operating modes and the modes in which a capability is available
+    for mode, region in modes.items():
+        g.add((mode, RDF.type, EX.Mode))
+        g.add((mode, EX.inRegion, region))
+
+    for capability, capability_modes in function_modes.items():
+        for mode in capability_modes:
+            g.add((capability, EX.availableIn, mode))
 
     # add all the consumptions
     for c in consumes:
@@ -323,6 +361,19 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         response = requests.post(url, data={'update': enables_delete}, headers=headers)
         print("Delete enable relations operation response status:", response.status_code)
         response.raise_for_status()
+
+        # delete old operating modes from this source
+        for predicate in ("availableIn", "inRegion"):
+            modes_delete = f"""
+                PREFIX : <{prefix}>
+                DELETE WHERE {{
+                    ?s :fromSource "{safe_source_literal}".
+                    ?s :{predicate} ?o.
+                }}
+            """
+            response = requests.post(url, data={'update': modes_delete}, headers=headers)
+            print(f"Delete {predicate} operation response status:", response.status_code)
+            response.raise_for_status()
 
         failprobsdelete = f"""
         PREFIX : <{ONTOLOGY_PREFIX}>

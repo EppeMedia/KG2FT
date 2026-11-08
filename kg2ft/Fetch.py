@@ -9,7 +9,7 @@ NEW_FETCH = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
 
-SELECT ?r ?gamma ?g ?h ?k ?f ?alpha ?fFail ?gFail%3
+SELECT ?r ?gamma ?g ?h ?k ?f ?alpha ?fFail ?gFail ?c%3
 
 WHERE {{
   
@@ -231,7 +231,7 @@ PORT_DELIVERIES = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
 
-SELECT DISTINCT ?f ?g ?r ?p
+SELECT DISTINCT ?f ?g ?r ?p ?c
 
 WHERE {{
 
@@ -274,7 +274,24 @@ WHERE {{
 }}
 """
 
-CHANNEL_SELECT = " ?c ?hFail ?kFail"
+MODES_QUERY = f"""
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX : <%1>
+
+SELECT DISTINCT ?mode ?region ?element
+
+WHERE {{
+
+  %2
+
+  ?mode rdf:type :Mode.
+  ?mode :inRegion ?region.
+
+  OPTIONAL {{ ?element :availableIn ?mode. }}
+}}
+"""
+
+CHANNEL_SELECT = " ?hFail ?kFail"
 CHANNEL_OPTIONAL = """
 
   OPTIONAL { ?h :failureProbability ?hFail. }
@@ -354,6 +371,23 @@ def fetch_enables(endpoint: str, prefix: str, source: str = None) -> pd.DataFram
     # Select only facts from the specified source
     query_ = ENABLES_QUERY.replace("%1", prefix)
     query = query_.replace("%2", '' if source is None else f'?alpha :fromSource "\\"{sparql_escape(source)}\\"".')
+
+    params = {
+        "query": query,
+    }
+
+    res = requests.post(endpoint, params)
+
+    response_csv = res.text.replace('http://', '')
+
+    return pd.read_csv(StringIO(response_csv))
+
+# Every operating mode with its region, and the capabilities and channels that are only available in it.
+def fetch_modes(endpoint: str, prefix: str, source: str = None) -> pd.DataFrame:
+
+    # Select only facts from the specified source
+    query_ = MODES_QUERY.replace("%1", prefix)
+    query = query_.replace("%2", '' if source is None else f'?mode :fromSource "\\"{sparql_escape(source)}\\"".')
 
     params = {
         "query": query,
