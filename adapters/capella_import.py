@@ -72,6 +72,7 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     ports = dict() # (production, item, consumption) the input ports of the consumer
 
     enables = set() # with the structure ( (component, enabling capability), (component, enabled capability) )
+    enable_ports = dict() # the input ports of the enabled capability
 
     parthood = set()
 
@@ -107,6 +108,9 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         source = (to_uri(source_function.owner.name), to_uri(source_function.name), get_failure_probability(source_function))
                         target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
                         enables.add((source, target))
+
+                        port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
+                        enable_ports.setdefault((source[1], target[1]), set()).add(port)
 
                         if exchange_modes.get(exchange.uuid):
                             print(f"Warning: '{exchange.name}' ({source_function.name} -> {target_function.name}) has no exchange item, "
@@ -255,6 +259,12 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     for source, target in enables:
         g.add((source[1], EX.enables, target[1]))
 
+        # the input port of the enabled capability that the enable relation arrives at
+        for port in enable_ports[(source[1], target[1])]:
+            g.add((port, RDF.type, EX.Port))
+            g.add((port, EX.portOf, target[1]))
+            g.add((source[1], EX.enablesAt, port))
+
         for c in (source, target):
             g.add((c[0], RDF.type, EX.Component))
             g.add((c[1], RDF.type, EX.Capability))
@@ -361,6 +371,19 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         response = requests.post(url, data={'update': enables_delete}, headers=headers)
         print("Delete enable relations operation response status:", response.status_code)
         response.raise_for_status()
+
+        # delete old ports of enable relations from this source
+        for predicate in ("enablesAt", "portOf"):
+            enable_ports_delete = f"""
+                PREFIX : <{prefix}>
+                DELETE WHERE {{
+                    ?s :fromSource "{safe_source_literal}".
+                    ?s :{predicate} ?o.
+                }}
+            """
+            response = requests.post(url, data={'update': enable_ports_delete}, headers=headers)
+            print(f"Delete {predicate} operation response status:", response.status_code)
+            response.raise_for_status()
 
         # delete old operating modes from this source
         for predicate in ("availableIn", "inRegion"):

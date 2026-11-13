@@ -356,7 +356,8 @@ def synthesize_configuration(fdep_chains, enables, port_deliveries, redundancies
 
     if port_deliveries is not None:
         # redundancy from the input ports
-        parse_port_redundancy_dag(redundancy_dag, port_deliveries)
+        enablers = enables[["f", "g", "p"]].assign(r="enables")
+        parse_port_redundancy_dag(redundancy_dag, pd.concat([port_deliveries, enablers], ignore_index=True))
 
     else: # redundancy only from the resource type
         redundancy_df = redundancies.apply(new_redundancy_graph, axis="columns", result_type='expand')

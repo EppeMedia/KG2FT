@@ -257,7 +257,7 @@ ENABLES_QUERY = f"""
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX : <%1>
 
-SELECT DISTINCT ?f ?g ?fFail ?gFail
+SELECT DISTINCT ?f ?g ?fFail ?gFail ?p
 
 WHERE {{
 
@@ -271,6 +271,8 @@ WHERE {{
   ?g rdf:type :Capability.
   ?g :enables ?f.
   ?g :failureProbability ?gFail.
+
+  OPTIONAL {{ ?g :enablesAt ?p. ?p :portOf ?f. }}
 }}
 """
 
