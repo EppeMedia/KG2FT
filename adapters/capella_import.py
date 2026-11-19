@@ -6,7 +6,6 @@ from capella2ft import ONTOLOGY_PREFIX
 from kg2ft.Utils import trim_label
 
 failure_group_name = 'FailureProbabilityGroup'
-mandatory_property_name = 'Mandatory'
 
 def name_to_uri(prefix: str, name: str) -> URIRef:
     # replace spaces
@@ -24,13 +23,6 @@ def get_failure_probability(function):
         if getattr(property_value.parent, "name", None) == failure_group_name:
             failure_probability = property_value.value
     return failure_probability
-
-# True if a Boolean property value named 'Mandatory' (set to true) is applied to or owned by the element
-def is_mandatory(element) -> bool:
-    for property_value in list(element.applied_property_values) + list(element.property_values):
-        if property_value.name == mandatory_property_name and property_value.value is True:
-            return True
-    return False
 
 def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
@@ -66,8 +58,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
     produces = set()
 
     exchanges = set() # with the structure ( (component, production), item, (component, consumption) )
-
-    mandatory = set() # capabilities that must happen: what they produce has no backup
 
     ports = dict() # (production, item, consumption) the input ports of the consumer
 
@@ -129,9 +119,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
                         exchanges.add((source, to_uri(item.name), target))
 
-                        if is_mandatory(source_function):
-                            mandatory.add(source[1])
-
                         port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
                         ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
 
@@ -155,9 +142,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
                         target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
                         exchanges.add((source, to_uri(item.name), target))
 
-                        if is_mandatory(source_function):
-                            mandatory.add(source[1])
-
                         port = to_uri(f"{target_function.name}_{exchange.target.name}_{exchange.target.uuid}_InputPort")
                         ports.setdefault((source[1], to_uri(item.name), target[1]), set()).add(port)
 
@@ -169,7 +153,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
 
     print(f"--- Found {len(enables)} enable relations in model: {', '.join(sorted(f'{trim_label(s[1])} -> {trim_label(t[1])}' for s, t in enables))} ---")
-    print(f"--- Found {len(mandatory)} mandatory capabilities in model: {', '.join(sorted(trim_label(m) for m in mandatory))} ---")
 
     g = Graph()
     EX = Namespace(prefix)
@@ -251,10 +234,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         g.add((source[1], EX.failureProbability, Literal(source[2])))
         g.add((target[1], EX.failureProbability, Literal(target[2])))
 
-        # add the mandatory mark
-        if source[1] in mandatory:
-            g.add((source[1], EX.mandatory, Literal(True)))
-
     # add all the enable relations
     for source, target in enables:
         g.add((source[1], EX.enables, target[1]))
@@ -334,18 +313,6 @@ def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
         """
         response = requests.post(url, data={'update': delete_query}, headers=headers)
         print("Delete operation response status:", response.status_code)
-        response.raise_for_status()
-
-        # delete old mandatory marks from this source
-        mandatory_delete = f"""
-            PREFIX : <{prefix}>
-            DELETE WHERE {{
-                ?i :fromSource "{safe_source_literal}".
-                ?i :mandatory ?m.
-            }}
-        """
-        response = requests.post(url, data={'update': mandatory_delete}, headers=headers)
-        print("Delete mandatory marks operation response status:", response.status_code)
         response.raise_for_status()
 
         # delete old input ports from this source

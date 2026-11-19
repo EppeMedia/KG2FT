@@ -179,16 +179,6 @@ def parse_redundancy_dag(dag: DAG, row) -> None:
         label = ','.join(resource_set)
         dag.edges[(sink, source2)]["label"] = label
 
-# Takes the deliveries of capabilities marked as mandatory (no backup) out of the inferred redundancy.
-def apply_mandatory(dag: DAG, row) -> None:
-
-    edge = (Node(row["f"]), Node(row["g"]))
-
-    if edge in dag.edge_attributes:
-        dag.edge_attributes[edge]["resources"] = {group for group in dag.edge_attributes[edge]["resources"]
-                                                   if (group[0] if isinstance(group, tuple) else group) != row["r"]}
-        dag.edge_attributes[edge]["mandatory"] = True
-
 def parse_port_redundancy_dag(dag: DAG, deliveries: pd.DataFrame) -> None:
 
     # producers per (consumer, resource, input port)
@@ -211,17 +201,18 @@ def parse_port_redundancy_dag(dag: DAG, deliveries: pd.DataFrame) -> None:
             source = Node(g, {'label': trim_label(g)})
 
             if (sink, source) not in dag.edge_attributes:
-                dag.add_edge(sink, source, {"label": trim_label(resource_uri), "resources": set(), "mandatory": False})
+                dag.add_edge(sink, source, {"label": trim_label(resource_uri), "resources": set(), "direct": False})
 
             dag.edge_attributes[(sink, source)]["resources"].add((resource_uri, port))
 
     for (f, resource_uri, port), producers in groups.items():
 
+        # a single producer on a port has no backup, so this edge is also followed directly
         if len(producers) == 1:
             edge = (Node(f), Node(next(iter(producers))))
 
             if edge in dag.edge_attributes:
-                dag.edge_attributes[edge]["mandatory"] = True
+                dag.edge_attributes[edge]["direct"] = True
 
 # Adds "f depends on g" for a capability g that enables f. Nothing is transferred, so there is no resource and no channel.
 def parse_enables_dag(dag: DAG, row) -> None:
@@ -292,12 +283,11 @@ def only_active(frame: pd.DataFrame, columns: list, active) -> pd.DataFrame:
     return frame[pd.Series(keep, index=frame.index, dtype=bool)]
 
 # Generates one fault tree per top event and per mode configuration, and returns the names of the trees written.
-def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_mandatory: bool = False, ignore_ports: bool = False, compact: bool = False) -> list:
+def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: str = None, include_channels: bool = False, ignore_ports: bool = False, compact: bool = False) -> list:
 
     # everything is fetched once, and filtered for every mode configuration
     fdep_chains = Fetch.fetch_fdep_chains(endpoint, prefix, source, include_channels)
     enables = Fetch.fetch_enables(endpoint, prefix, source)
-    mandatory = None if ignore_mandatory else Fetch.fetch_mandatory(endpoint, prefix, source)
 
     port_deliveries = None if ignore_ports else Fetch.fetch_port_deliveries(endpoint, prefix, source)
     if port_deliveries is not None and not port_deliveries["p"].notna().any():
@@ -325,14 +315,13 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
                                                only_active(enables, ["f", "g"], active),
                                                only_active(port_deliveries, ["f", "g", "c"], active),
                                                only_active(redundancies, ["f", "g", "m"], active),
-                                               only_active(mandatory, ["f", "g"], active),
                                                component_uri, include_channels, compact,
                                                "".join(f"_{trim_label(configuration[region])}" for region in sorted(configuration)))
 
     return tree_names
 
 # Generates the fault trees of one mode configuration from the rows that are active in it.
-def synthesize_configuration(fdep_chains, enables, port_deliveries, redundancies, mandatory, component_uri, include_channels, compact, name_suffix) -> list:
+def synthesize_configuration(fdep_chains, enables, port_deliveries, redundancies, component_uri, include_channels, compact, name_suffix) -> list:
 
     abstractedDataframe = fdep_chains.apply(lambda row: new_fdep_graph(row, include_channels), axis="columns", result_type='expand')
 
@@ -367,10 +356,6 @@ def synthesize_configuration(fdep_chains, enables, port_deliveries, redundancies
 
         # build the DAG
         redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
-
-    if mandatory is not None:
-        for _, row in mandatory.iterrows():
-            apply_mandatory(redundancy_dag, row)
 
     #redundancy_dag.render('out/')
 
