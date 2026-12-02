@@ -6,8 +6,8 @@ import pathlib
 
 def run():
 
-    if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} [kerml_path] [pbfl_file_paths...]. Please specify a file path to the SysMLv2 (KerML) model and the PBFL files you wish to generate an FTA for. Exiting.")
+    if len(sys.argv) < 2:
+        print(f"Usage: {sys.argv[0]} [sysml_path] [?pbfl_file_paths...]. Please specify a file path to the SysMLv2 model and, optionally, the PBFL files you wish to generate an FTA for. Without PBFL files, the model is only uploaded. Exiting.")
         exit()
 
     print(sys.argv)

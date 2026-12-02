@@ -1,11 +1,9 @@
-import capellambse
+import re
 from rdflib import Graph, RDF, Namespace, URIRef, Literal
 import requests
 
-from sysmlv2ft import ONTOLOGY_PREFIX
+from kg2ft.Config import ONTOLOGY_PREFIX
 from kg2ft.Utils import trim_label
-
-failure_group_name = 'FailureProbabilityGroup'
 
 def name_to_uri(prefix: str, name: str) -> URIRef:
     # replace spaces
@@ -13,82 +11,121 @@ def name_to_uri(prefix: str, name: str) -> URIRef:
     # wrap in URI
     return URIRef(f"{prefix}{clean_name}")
 
-def get_failure_probability(function):
-    failure_probability = 0.0
-    for property_value in function.applied_property_values:
-        if getattr(property_value.parent, "name", None) == failure_group_name:
-            failure_probability = property_value.value
-    return failure_probability
+def parse_sysml(text: str) -> list:
+    """Parse SysMLv2 textual notation into nested statements: a list of (tokens, nested statements)."""
+
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
+    tokens = re.findall(r"'[^']*'|\w+|:>>|::|[^\s\w]", text)
+
+    root = []
+    stack = [root]
+    head = []
+    for token in tokens:
+        if token == "{":
+            children = []
+            stack[-1].append((head, children))
+            stack.append(children)
+            head = []
+        elif token == "}":
+            stack.pop()
+            head = []
+        elif token == ";":
+            stack[-1].append((head, []))
+            head = []
+        else:
+            head.append(token)
+
+    return root
+
+def read_model(model_path: str):
+    """Returns the parts as {part: {port: (direction, item)}}, and the connections as [((part, port), (part, port))].
+
+    Supports the subset of SysMLv2 that is used in ./example: part definitions with typed in/out ports, parts typed by those definitions, and binary connections between ports.
+    """
+
+    with open(model_path, "r", encoding="utf-8") as f:
+        statements = parse_sysml(f.read())
+
+    definitions = {} # part definition name -> ports
+    usages = []      # (part name, definition name, own ports)
+    connections = []
+
+    def name(token: str) -> str:
+        return token.strip("'")
+
+    def ports_of(children) -> dict:
+        ports = {}
+        for head, _ in children:
+            # e.g. in port 'Receive fuel' : Fuel. Redefinitions (in port :>> 'Receive fuel') are inherited from the definition.
+            if len(head) == 5 and head[0] in ("in", "out") and head[1] == "port" and head[3] == ":":
+                ports[name(head[2])] = (head[0], name(head[4]))
+        return ports
+
+    def visit(statements):
+        for head, children in statements:
+            if head[:2] == ["part", "def"]:
+                definitions[name(head[2])] = ports_of(children)
+            elif head[:1] == ["part"] and len(head) == 4 and head[2] == ":":
+                usages.append((name(head[1]), name(head[3]), ports_of(children)))
+            elif head[:1] == ["connection"] and "connect" in head:
+                # e.g. connection 'Wire' connect PartA.'port out' to PartB.'port in'
+                ends = head[head.index("connect") + 1:]
+                if len(ends) != 7 or ends[1] != "." or ends[3] != "to" or ends[5] != ".":
+                    raise ValueError(f"Unsupported connection: {' '.join(head)}")
+                connections.append(((name(ends[0]), name(ends[2])), (name(ends[4]), name(ends[6]))))
+            visit(children)
+
+    visit(statements)
+
+    parts = {part: {**definitions.get(definition, {}), **ports} for part, definition, ports in usages}
+
+    return parts, connections
 
 def upload(model_path: str, endpoint: str, prefix: str, overwrite=False):
 
-    # Load the KerML model
-    model = capellambse.MelodyModel(model_path)
+    # Load the SysMLv2 model
+    parts, connections = read_model(model_path)
 
     # convenience method
     def to_uri(name: str) -> URIRef:
         return name_to_uri(prefix, name)
 
-    # Logical Architecture (LA)
-    la = model.la
-
-    comps = set()
-    funcs = set() # component_uri, function_uri, failure_probability(literal)
+    # Every part becomes a component with one capability, which consumes the items of its in ports and produces the items of its out ports.
+    # The capability carries the name of the part, because capabilities are what the fault tree shows.
+    def component_uri(part: str) -> URIRef:
+        return to_uri(f"{part}-Component")
 
     consumes = set()
     produces = set()
 
-    exchanges = set() # with the structure ( (component, production), item, (component, consumption) )
+    exchanges = set() # with the structure ( (component, capability, failure probability), item, (component, capability, failure probability) )
 
-    parthood = set()
+    print("\n--- Parts ---")
+    for part, ports in parts.items():
+        print(f"Part: {part}")
+        for port, (direction, item) in ports.items():
+            print(f"\t{direction} port: {port} ({item})")
+            (consumes if direction == "in" else produces).add((component_uri(part), to_uri(part), to_uri(item)))
 
-    # Get all components
-    components = la.all_components
-    print("\n--- Components ---")
-    for comp in components:
-        print(f"Component: {comp.name}")
+    for end1, end2 in connections:
+        for part, port in (end1, end2):
+            if port not in parts.get(part, {}):
+                raise ValueError(f"Connection refers to unknown port '{part}'.'{port}'")
 
-        comps.add(to_uri(comp.name))
+        directions = {parts[part][port][0] for part, port in (end1, end2)}
+        if directions != {"in", "out"}:
+            raise ValueError(f"Connection {end1} to {end2} must connect an out port to an in port")
 
-        alloc_funcs = comp.allocated_functions
+        # the out port is the source, regardless of the order in which the ends are written
+        source, target = (end1, end2) if parts[end1[0]][end1[1]][0] == "out" else (end2, end1)
+        item = parts[source[0]][source[1]][1]
+        if parts[target[0]][target[1]][1] != item:
+            raise ValueError(f"Connection {source} to {target} connects ports of different item types")
 
-        for child in comp.components:
-            parthood.add((to_uri(child.name), to_uri(comp.name)))
-
-        for f in alloc_funcs:
-            print(f"\tAllocated function: {f.name}")
-
-            for i in f.inputs:
-                print(f"\t\tinput: {i.name}")
-                for exchange in i.exchanges:
-                    for item in exchange.exchange_items:
-                        print(f"\t\t\titem: {item.name}")
-                        consumes.add((to_uri(comp.name),
-                                      to_uri(f.name),
-                                      to_uri(item.name)))
-
-                        source_function = exchange.source.parent
-                        target_function = exchange.target.parent
-
-                        source = (to_uri(source_function.owner.name), to_uri(source_function.name), get_failure_probability(source_function))
-                        target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
-                        exchanges.add((source, to_uri(item.name), target))
-
-            for o in f.outputs:
-                print(f"\t\toutput: {o.name}")
-                for exchange in o.exchanges:
-                    for item in exchange.exchange_items:
-                        print(f"\t\t\titem: {item.name}")
-                        produces.add((to_uri(comp.name),
-                                      to_uri(f.name),
-                                      to_uri(item.name)))
-
-                        source_function = exchange.source.parent
-                        target_function = exchange.target.parent
-
-                        source = (to_uri(source_function.owner.name), to_uri(source_function.name), get_failure_probability(source_function))
-                        target = (to_uri(target_function.owner.name), to_uri(target_function.name), get_failure_probability(target_function))
-                        exchanges.add((source, to_uri(item.name), target))
+        # the model has no failure probabilities
+        exchanges.add(((component_uri(source[0]), to_uri(source[0]), 0.0),
+                       to_uri(item),
+                       (component_uri(target[0]), to_uri(target[0]), 0.0)))
 
 
     g = Graph()

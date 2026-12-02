@@ -33,6 +33,16 @@ Where *endpoint* is the URL to your graph database endpoint, and UUID_prefix is 
 You may also specify the UUID of any capability to generate a single fault tree for. However, leaving this option out will result in FTs for all resource sinks.
 
 
+# SysMLv2 to Fault Trees
+`./sysmlv2ft.py` uploads a SysMLv2 model in textual notation to the knowledge graph. It supports the subset of SysMLv2 that is used in `./example`: part definitions with typed in/out ports, parts typed by those definitions, and connections between ports.
+Every part becomes a component with one capability that carries the name of the part (spaces are replaced by hyphens). This capability consumes the items of the part's in ports, and produces the items of its out ports. Failure probabilities are not read from the model, and are set to 0.
+
+To generate the fault tree of the example, with GraphDB running and a repository called `trash`:
+```
+python sysmlv2ft.py "example/Lycoming OH 320.sysml"
+python kg2ft.py http://localhost:7200/repositories/trash http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/ http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/Drive-System
+```
+
 # Capella to Fault Trees
 This frontend allows for the knowledge integration, and automatic synthesis and analysis of fault trees from Capella **logical** architectures.
 The Capella to Fault Tree pipeline is jerry-rigged for prototype demonstrations. You will need a bit of patience to get this running on your machine.
