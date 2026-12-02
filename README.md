@@ -12,7 +12,8 @@ The infrastructure relies on the following services and tools to be available:
 - Access to an endpoint with a SPARQL-enabled graph database. We prefer [GraphDB](https://www.ontotext.com/).
     - If you use any other SPARQL-enables database, make sure that the SPARQL endpoint suffix ('*/statements*') in `./adapters/capella_import.py` matches the API of that database (and that API should accept `application/x-www-form-urlencoded` SPARQL over HTTP)
     - You will need to make an empty database in GraphDB
-- The [Graphviz CLI](https://graphviz.org/download/) on the host machine
+- The [Graphviz CLI](https://graphviz.org/download/) on the host machine, with `dot` on your PATH
+- Python 3.12 or newer
 
 This is a Python project. Make a virtual environment in the project's root directory and install the dependencies listed in `./requirements.txt`:
     ```
@@ -47,16 +48,19 @@ The building blocks are:
 1. Go ahead and download and install the Capella IDE if you have not done so already.
 2. Place the Capella2FT Capella plugin in the `dropins` directory of your Capella installation.
 3. Download the BFL query solver, and create a virtual environment.
-4. You will need to update the ./capella2ft.sh with paths to the virtual environment of this project, and the root folder of the BFL query solver.
-   - If you are not on MacOS, or if you didn't use homebrew to install GraphViz, please comment out the line
-       ```
-       PATH=/opt/homebrew/bin:$PATH
-       ```
-5. Install ./capella2ft.sh as "capella2ft" somewhere on your path. E.g. with a symlink:
+4. Copy `./.env.example` to `./.env`, and set `BFL_SOLVER_DIR` to the root folder of the BFL query solver. Both this project and the solver are expected to have their virtual environment in `.venv` in their root folder.
     ```
-    ln -s $(pwd)/capella2ft.sh  /usr/local/bin/capella2ft
+    cp .env.example .env
     ```
-6. Lastly, change the ENDPOINT and ONTOLOGY_PREFIX constant in `./adapters/kg2ft.py` to point to your graph database.
+5. Install ./capella2ft.sh as `/usr/local/bin/capella2ft` with a symlink. The Capella plugin calls the script at exactly this location. You may need `sudo`.
+    ```
+    ln -s "$(pwd)/capella2ft.sh" /usr/local/bin/capella2ft
+    ```
+6. Lastly, set `KG2FT_ENDPOINT` and `KG2FT_ONTOLOGY_PREFIX` in `./.env` to point to your graph database.
+    - `capella2ft.sh` reads `.env` automatically. If you run `capella2ft.py` or `sysmlv2ft.py` directly, load it into your shell first:
+        ```
+        set -a && source ./.env && set +a
+        ```
 
 ## Partial BFL files
 In this project, we introduce the Partial BFL (PBFL) file type. It's effectively a [BFL file](https://github.com/smnicoletti/BFL-Fault-Tree-Examples), without the [Galileo](https://www.cse.msu.edu/~cse870/Materials/FaultTolerant/manual-galileo.htm) part.

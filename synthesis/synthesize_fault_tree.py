@@ -1,6 +1,7 @@
 from kg2ft.DAG import DAG, Node
 from kg2ft.FaultTree import FaultTree, BasicEventNode
 from kg2ft import Fetch
+from kg2ft.Config import OUT_DIR
 from kg2ft.Utils import trim_label
 
 
@@ -179,7 +180,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     abstractedDataframe.apply(parse_chain_dag_partial, axis="columns")
 
-    fdep_dag.render('out/')
+    fdep_dag.render(str(OUT_DIR))
 
     ################
     ## REDUNDANCY ##
@@ -194,7 +195,7 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
     # build the DAG
     redundancy_df.apply(parse_redundancy_dag_partial, axis="columns")
 
-    redundancy_dag.render('out/')
+    redundancy_dag.render(str(OUT_DIR))
 
     #################
     ## FAULT TREES ##
@@ -222,12 +223,12 @@ def synthesize(endpoint: str, prefix: str, component_uri: str = None,  source: s
 
         ft = FaultTree(f'{top.uri}')
         fdep_dag.buildFT(ft.root, top, redundancy_dag, [])
-        ft.render('out/')
+        ft.render(str(OUT_DIR))
 
         # generate Galileo file
         ft_galileo = to_galileo(ft)
 
-        galileo_path = f"out/{ft.name}.galileo"
+        galileo_path = OUT_DIR / f"{ft.name}.galileo"
 
         with open(galileo_path, "w") as f:
             f.write(ft_galileo)

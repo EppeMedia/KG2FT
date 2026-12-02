@@ -1,10 +1,8 @@
 import sys
 from adapters import sysmlv2_import
+from kg2ft.Config import ENDPOINT, ONTOLOGY_PREFIX, OUT_DIR
 from synthesis import synthesize_fault_tree
 import pathlib
-
-ENDPOINT = "http://localhost:7200/repositories/trash"
-ONTOLOGY_PREFIX = "http://www.semanticweb.org/m.a.ntagengerwa/ontologies/2025/0/trash/"
 
 def run():
 
@@ -14,7 +12,6 @@ def run():
 
     print(sys.argv)
 
-    working_dir = pathlib.Path().resolve()
     model_path = sys.argv[1]
 
     print("Using model path:", model_path)
@@ -26,7 +23,7 @@ def run():
         pbfl_path = sys.argv[i]
         pbfl_paths.append(pbfl_path)
 
-        tle_uid = f"{pbfl_path.split('/')[-1].split('.pbfl')[0]}"
+        tle_uid = pathlib.Path(pbfl_path).name.split('.pbfl')[0]
         tle_uids.append(tle_uid)
 
     # upload the model
@@ -40,7 +37,7 @@ def run():
         synthesize_fault_tree.synthesize(ENDPOINT, ONTOLOGY_PREFIX, f"{ONTOLOGY_PREFIX}{tle_uid}", model_path)
 
         # for each TLE, construct a BFL file from the generated Galileo file and the partial-BFL file
-        galileo_file_path = f"out/{tle_uid}.galileo"
+        galileo_file_path = OUT_DIR / f"{tle_uid}.galileo"
 
         galileo_file_contents = []
         pbfl_file_contents = []
@@ -51,11 +48,12 @@ def run():
         with open(pbfl_path, "r") as f:
             pbfl_file_contents = f.readlines()
 
-        with open(f"out/{tle_uid}.bfl", "w") as f:
+        bfl_file_path = OUT_DIR / f"{tle_uid}.bfl"
+        with open(bfl_file_path, "w") as f:
             f.writelines(galileo_file_contents)
             f.write("\r\n---\r\n")
             f.writelines(pbfl_file_contents)
-            print(f"Wrote BFL file to {working_dir}/out/{tle_uid}.bfl")
+            print(f"Wrote BFL file to {bfl_file_path}")
 
 if __name__ == "__main__":
     run()
