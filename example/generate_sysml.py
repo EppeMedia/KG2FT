@@ -1,12 +1,24 @@
-"""Generates SysMLv2 models for benchmarking KG2FT, in the subset that adapters/sysmlv2_import.py reads.
+"""Generates layered SysMLv2 models for benchmarking KG2FT, in the subset that adapters/sysmlv2_import.py reads.
 
-A model consists of:
-- one part 'Top' that directly or indirectly depends on all other parts. Generate its fault tree with KG2FT;
-- other parts that each produce exactly one item. Suppliers of the same item to the same consumer back each other up (AND gate), suppliers of different items are all needed (OR gate);
-- shared suppliers, which have more than one consumer;
-- backup suppliers, which produce the same item for the same consumers as the part they back up.
+Top is layer 0. Below it are --depth layers, and --width sets how many components each layer has. Every component
+produces its own item, so a component needs all of its suppliers (OR gate), unless they are a backup (AND gate).
 
-The seed and parameters are stored in the first line of the .sysml file.
+- Minimum: every component supplies exactly one component in the layer directly above it, spread as evenly as
+  possible. With equally wide layers every branch reaches the deepest layer. A layer that is narrower than the one
+  above it leaves some components without a supplier: their branch ends there.
+- --extra-connections: connections between two adjacent layers on top of the minimum, placed at random.
+- --loops: connections from a component back down to a component in its own supply chain, which closes a cycle.
+  Top is never part of a loop.
+- --redundancies: components that get a backup: an extra component in the same layer that supplies the same item to
+  the same consumer. Backups come on top of --width and have no suppliers, extra connections or loops of their own.
+
+With the same seed, a larger --loops or --redundancies only adds to the model. A larger --extra-connections keeps
+the minimum and the backups, but can change the loops, because they are chosen from the supply chains.
+
+The parameters and statistics are stored in the first line of the .sysml file.
+
+Example:
+    python example/generate_sysml.py model.sysml --depth 3 --width 4 --extra-connections 2 --loops 1 --redundancies 1
 """
 
 import argparse
@@ -16,139 +28,160 @@ from pathlib import Path
 
 TOP = "Top"
 OUTPUT_DIR = Path(__file__).resolve().parent
+MAX_FAULT_TREE_PARTS = 1_000_000  # with loops the size of the fault tree is counted path by path, up to this limit
 
 
 class Model:
 
-    def __init__(self, item_of: dict, connections: list):
-        self.item_of = item_of          # part -> the item it produces (Top produces nothing)
+    def __init__(self, layers: list, connections: list, backup_of: dict):
+        self.layers = layers            # layers[0] is [Top], then the components of each layer, backups included
         self.connections = connections  # (supplier, consumer)
+        self.backup_of = backup_of      # backup -> the component it backs up
+        self.item_of = {part: f"Item{backup_of.get(part, part)[1:]}" for layer in layers[1:] for part in layer}
 
     @property
     def parts(self) -> list:
-        return [TOP, *self.item_of]
+        return [part for layer in self.layers for part in layer]
 
     def suppliers_of(self, consumer: str) -> list:
         return [s for s, c in self.connections if c == consumer]
 
     def stats(self) -> dict:
-        consumers = {part: [c for s, c in self.connections if s == part] for part in self.parts}
-        paths = {}
-        depth = {}
-
-        def visit(part):
-            # number of paths from Top to this part, and the longest of them (counted in parts)
-            if part not in paths:
-                paths[part] = 1 if part == TOP else sum(visit(c)[0] for c in consumers[part])
-                depth[part] = 1 if part == TOP else 1 + max(depth[c] for c in consumers[part])
-            return paths[part], depth[part]
-
-        for part in self.parts:
-            visit(part)
-
+        layer_of = {part: i for i, layer in enumerate(self.layers) for part in layer}
+        upward = [(s, c) for s, c in self.connections if layer_of[s] == layer_of[c] + 1]
+        components = [part for part in self.parts if part != TOP and part not in self.backup_of]
         groups = {}
         for supplier, consumer in self.connections:
             groups.setdefault((consumer, self.item_of[supplier]), []).append(supplier)
 
         return {
-            "parts": len(self.parts),
+            "components": len(self.parts),
             "connections": len(self.connections),
-            "layers": max(depth.values()),
-            "items": len(set(self.item_of.values())),
-            # a supplier and its backup have the same item and consumers, and count as one
-            "shared_suppliers": len({(self.item_of[part], frozenset(consumers[part])) for part in self.item_of if len(consumers[part]) > 1}),
-            "redundant_inputs": sum(len(group) > 1 for group in groups.values()),
-            # KG2FT unfolds every path, so this is the number of part nodes in the fault tree
-            "fault_tree_parts": sum(paths.values()),
+            "top_connections": len(self.suppliers_of(TOP)),
+            "extra_connections": sum(s in components for s, c in upward) - len(components),
+            "loops": sum(layer_of[s] < layer_of[c] for s, c in self.connections),
+            "redundancies": sum(len(group) > 1 for group in groups.values()),
+            "shared_suppliers": sum(sum(s == part for s, c in self.connections) > 1 for part in components),
+            # components above the deepest layer that get nothing from the layer below them
+            "dead_ends": sum(layer_of[part] < len(self.layers) - 1 and not any(c == part for s, c in upward) for part in components),
+            # KG2FT unfolds every path from Top, so this is the number of part nodes in the fault tree
+            "fault_tree_parts": self.fault_tree_parts(),
         }
 
+    def fault_tree_parts(self):
+        suppliers = {part: self.suppliers_of(part) for part in self.parts}
+        layer_of = {part: i for i, layer in enumerate(self.layers) for part in layer}
 
-def prototype() -> Model:
-    """A small deterministic model with a shared supplier (S feeds A and B) and a backup supplier (M backup backs up M)."""
-    item_of = {"A": "ItemA", "B": "ItemB", "S": "ItemS", "M": "ItemM", "M backup": "ItemM"}
-    connections = [("A", TOP), ("B", TOP), ("S", "A"), ("S", "B"), ("M", "A"), ("M backup", "A")]
-    return Model(item_of, connections)
+        if not any(layer_of[s] < layer_of[c] for s, c in self.connections):
+            size = {}
+            for layer in reversed(self.layers):
+                for part in layer:
+                    size[part] = 1 + sum(size[s] for s in suppliers[part])
+            return size[TOP]
+
+        # like KG2FT, stop at a part that is already on the path
+        count = 0
+        path = set()
+
+        def visit(part):
+            nonlocal count
+            count += 1
+            if count > MAX_FAULT_TREE_PARTS:
+                raise OverflowError
+            path.add(part)
+            for supplier in suppliers[part]:
+                if supplier not in path:
+                    visit(supplier)
+            path.remove(part)
+
+        try:
+            visit(TOP)
+        except OverflowError:
+            return f"more than {MAX_FAULT_TREE_PARTS}"
+        return count
 
 
-def random_model(parts: int, layers: int, connections: int, backups: int = 0, shared: int = None, items: int = None, seed: int = 0) -> Model:
+def per_layer(values, count: int, name: str) -> list:
+    """One value for every layer (or pair of layers), or one per layer."""
+    values = values if isinstance(values, list) else [values]
+    if count == 0 and any(values):
+        raise ValueError(f"{name} needs at least two layers")
+    if len(values) == 1:
+        return values * count
+    if len(values) != count:
+        raise ValueError(f"{name} needs 1 or {count} values")
+    return values
+
+
+def generate(depth: int, width, extra_connections=0, loops: int = 0, redundancies: int = 0, seed: int = 0) -> Model:
     """
-    parts:       total number of parts, including Top
-    layers:      number of layers; parts only supply parts in higher layers, so there are no cycles
-    connections: total number of connections, at least parts - 1
-    backups:     number of parts that are a backup of another part
-    shared:      number of suppliers (a supplier and its backup count as one) with more than one consumer. Default: any number
-    items:       number of different items. Default: every supplier (and its backup) has its own item
+    depth:             number of layers below Top
+    width:             components per layer: one number for every layer, or a list starting with layer 1
+    extra_connections: connections on top of the minimum between two adjacent layers: one number for every pair of
+                       layers, or a list starting with layers 1 and 2
+    loops:             number of connections back down into a component's own supply chain
+    redundancies:      number of components that get a backup
     """
-    rng = random.Random(seed)
+    if depth < 1:
+        raise ValueError("--depth must be at least 1")
+    width = per_layer(width, depth, "--width")
+    extra = per_layer(extra_connections, depth - 1, "--extra-connections")
+    if min(width) < 1:
+        raise ValueError("Every layer needs at least one component")
+    if min(extra, default=0) < 0 or loops < 0 or redundancies < 0:
+        raise ValueError("--extra-connections, --loops and --redundancies cannot be negative")
 
-    if not 2 <= layers <= parts:
-        raise ValueError("layers must be at least 2 and at most the number of parts")
-    if connections < parts - 1:
-        raise ValueError(f"{parts} parts need at least {parts - 1} connections")
+    layers = [[TOP]]
+    for w in width:
+        start = sum(len(layer) for layer in layers)
+        layers.append([f"P{start + i}" for i in range(w)])
+    order = {part: i for i, part in enumerate(p for layer in layers for p in layer)}
 
-    # spread the parts over the layers below Top
-    names = [f"P{i + 1}" for i in range(parts - 1)]
-    by_layer = [[TOP]] + [names[i::layers - 1] for i in range(layers - 1)]
+    # Minimum: every component supplies one component in the layer above, spread as evenly as possible
+    rng = random.Random(f"{seed}/minimum")
+    connections = []
+    consumer_of = {}
+    for k in range(1, depth + 1):
+        upper = rng.sample(layers[k - 1], len(layers[k - 1]))
+        for i, part in enumerate(rng.sample(layers[k], len(layers[k]))):
+            consumer_of[part] = upper[i % len(upper)]
+            connections.append((part, consumer_of[part]))
 
-    # turn parts into the backup of another part in the same layer
-    pairs = []
-    for members in by_layer[1:]:
-        shuffled = rng.sample(members, len(members))
-        pairs += list(zip(shuffled[::2], shuffled[1::2]))
-    if backups > len(pairs):
-        raise ValueError(f"At most {len(pairs)} backups fit in {parts} parts over {layers} layers")
-    backup_of = {backup: primary for primary, backup in rng.sample(pairs, backups)}
-    rename = {backup: f"{primary} backup" for backup, primary in backup_of.items()}
-    by_layer = [[rename.get(part, part) for part in members] for members in by_layer]
-    group_of = {rename.get(part, part): backup_of.get(part, part) for part in names}  # a part, or the part it backs up
-    layer_of = {part: i for i, members in enumerate(by_layer) for part in members}
-    members_of = {}
-    for part, group in group_of.items():
-        members_of.setdefault(group, []).append(part)
-    groups = list(members_of)
+    # Extra connections between layers k - 1 and k. Every pair of layers has its own random choices, and a larger
+    # number takes more of the same shuffled list, so it only adds connections
+    for k in range(2, depth + 1):
+        candidates = [(s, c) for s in layers[k] for c in layers[k - 1] if c != consumer_of[s]]
+        if extra[k - 2] > len(candidates):
+            raise ValueError(f"Between layers {k - 1} and {k} at most {len(candidates)} extra connections fit")
+        random.Random(f"{seed}/extra/{k}").shuffle(candidates)
+        connections += candidates[:extra[k - 2]]
 
-    # every supplier gets one consumer in the layer above it, so every part is reachable from Top
-    consumers = {group: {rng.choice(by_layer[layer_of[group] - 1])} for group in groups}
+    # Loops: a component supplies a component that it (indirectly) depends on
+    suppliers = {part: [s for s, c in connections if c == part] for part in order}
+    chain = {}
+    for layer in reversed(layers):
+        for part in layer:
+            chain[part] = set(suppliers[part]).union(*(chain[s] for s in suppliers[part]))
+    candidates = [(part, s) for layer in layers[1:] for part in layer for s in sorted(chain[part], key=order.get)]
+    if loops > len(candidates):
+        raise ValueError(f"These layers and connections allow at most {len(candidates)} loops")
+    random.Random(f"{seed}/loops").shuffle(candidates)
+    connections += candidates[:loops]
 
-    # add connections, until there are as many as requested
-    remaining = connections - (parts - 1)
-    candidates = {group: [c for c in layer_of if layer_of[c] < layer_of[group] and c not in consumers[group]] for group in groups}
-    pool = [group for group in groups if candidates[group]]
-    if shared is not None:
-        if shared > len(pool):
-            raise ValueError(f"At most {len(pool)} suppliers can be shared")
-        pool = rng.sample(pool, shared)
-    for group in pool:
-        rng.shuffle(candidates[group])
-    # one extra consumer for every shared supplier first
-    first = [(group, candidates[group][0]) for group in pool] if shared is not None else []
-    rest = [(group, c) for group in pool for c in candidates[group] if (group, c) not in first]
-    rng.shuffle(rest)
-    for group, consumer in first + rest:
-        cost = len(members_of[group])  # a backup is connected to the same consumers
-        if cost <= remaining:
-            consumers[group].add(consumer)
-            remaining -= cost
-    if remaining > 0:
-        raise ValueError(f"These parameters allow at most {connections - remaining} connections")
-    if shared is not None and sum(len(consumers[group]) > 1 for group in groups) != shared:
-        raise ValueError(f"Not enough connections for {shared} shared suppliers")
+    # Redundancies: a backup in the same layer supplies the same item to the same consumer
+    candidates = [part for layer in layers[1:] for part in layer]
+    if redundancies > len(candidates):
+        raise ValueError(f"At most {len(candidates)} redundancies fit: one for every component")
+    random.Random(f"{seed}/redundancies").shuffle(candidates)
+    backup_of = {}
+    for part in sorted(candidates[:redundancies], key=order.get):
+        backup = f"{part} backup"
+        backup_of[backup] = part
+        layer = next(layer for layer in layers if part in layer)
+        layer.insert(layer.index(part) + 1, backup)
+        connections.append((backup, consumer_of[part]))
 
-    # Suppliers that share a consumer must produce different items, otherwise they would accidentally back each other up
-    if items is not None and items > len(groups):
-        raise ValueError(f"At most {len(groups)} different items are possible")
-    item_pool = [f"Item{i + 1}" for i in range(len(groups) if items is None else items)]
-    item_of_group = {}
-    for group in rng.sample(groups, len(groups)):
-        taken = {item_of_group[other] for other in item_of_group if consumers[other] & consumers[group]}
-        free = [item for item in item_pool if item not in taken]
-        if not free:
-            raise ValueError(f"{len(item_pool)} items are too few for these connections")
-        # use every item at least once
-        item_of_group[group] = rng.choice([item for item in free if item not in item_of_group.values()] or free)
-
-    return Model({part: item_of_group[group] for part, group in group_of.items()},
-                 [(part, consumer) for part, group in group_of.items() for consumer in sorted(consumers[group])])
+    return Model(layers, connections, backup_of)
 
 
 def to_sysml(model: Model, parameters: dict) -> str:
@@ -171,7 +204,7 @@ def to_sysml(model: Model, parameters: dict) -> str:
         f"// {json.dumps(parameters)}",
         "package GeneratedSystem {",
         "\tpackage GeneratedSystemDef {",
-        *(f"\t\titem def {item};" for item in sorted(set(model.item_of.values()))),
+        *(f"\t\titem def {item};" for item in sorted(set(model.item_of.values()), key=lambda item: int(item[4:]))),
         *definitions,
         "\t\tpart def GeneratedSystem {",
         *usages,
@@ -184,34 +217,38 @@ def to_sysml(model: Model, parameters: dict) -> str:
 
 def run():
 
-    parser = argparse.ArgumentParser(description="Generate a SysMLv2 model for benchmarking KG2FT.")
+    parser = argparse.ArgumentParser(description="Generate a layered SysMLv2 model for benchmarking KG2FT.")
     parser.add_argument("output", help="name of the .sysml file to write; it is always placed in the folder of this script")
-    parser.add_argument("--prototype", action="store_true", help="write the small deterministic model instead of a random one")
-    parser.add_argument("--parts", type=int, help="total number of parts, including Top")
-    parser.add_argument("--layers", type=int, help="number of layers, including the one with Top")
-    parser.add_argument("--connections", type=int, help="total number of connections (at least parts - 1)")
-    parser.add_argument("--backups", type=int, default=0, help="number of parts that back up another part (default: 0)")
-    parser.add_argument("--shared", type=int, help="number of suppliers with more than one consumer (default: any number)")
-    parser.add_argument("--items", type=int, help="number of different items (default: one for every supplier)")
+    parser.add_argument("--depth", type=int, required=True, help="number of layers below Top")
+    parser.add_argument("--width", type=int, nargs="+", required=True,
+                        help="components per layer: one number for every layer, or one per layer, starting with the layer directly below Top. "
+                             "Top gets one connection from every component in layer 1 (and from their backups)")
+    parser.add_argument("--extra-connections", type=int, nargs="+", default=[0],
+                        help="connections between two adjacent layers on top of the minimum: one number for every pair of layers, "
+                             "or one per pair, starting with layers 1 and 2 (default: 0)")
+    parser.add_argument("--loops", type=int, default=0, help="number of connections back down into a component's own supply chain (default: 0)")
+    parser.add_argument("--redundancies", type=int, default=0, help="number of components that get a backup (default: 0)")
     parser.add_argument("--seed", type=int, default=0, help="seed for the random choices (default: 0)")
     args = parser.parse_args()
 
-    parameters = {key: value for key, value in vars(args).items() if key not in ("output", "prototype")}
-    if args.prototype:
-        parameters = {"prototype": True}
-        model = prototype()
-    elif None in (args.parts, args.layers, args.connections):
-        parser.error("--parts, --layers and --connections are required, unless you use --prototype")
-    else:
-        try:
-            model = random_model(**parameters)
-        except ValueError as e:
-            parser.error(str(e))
+    try:
+        model = generate(args.depth, args.width, args.extra_connections, args.loops, args.redundancies, args.seed)
+    except ValueError as e:
+        parser.error(str(e))
 
+    parameters = {
+        "depth": args.depth,
+        "width": per_layer(args.width, args.depth, "--width"),
+        "extra_connections": per_layer(args.extra_connections, args.depth - 1, "--extra-connections"),
+        "loops": args.loops,
+        "redundancies": args.redundancies,
+        "seed": args.seed,
+    }
     stats = model.stats()
     output = OUTPUT_DIR / Path(args.output).name
     output.write_text(to_sysml(model, {**parameters, "stats": stats}), encoding="utf-8")
     print(f"Wrote {output}: {json.dumps(stats)}")
+
 
 if __name__ == "__main__":
     run()
